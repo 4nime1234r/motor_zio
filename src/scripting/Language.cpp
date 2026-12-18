@@ -12,7 +12,6 @@ namespace fs = std::filesystem;
 namespace zio::scripting
 {
 
-std::unique_ptr<ScriptLanguage> makeZioLanguage();
 
 namespace
 {
@@ -198,8 +197,6 @@ void Languages::registerBuiltin()
         return;
     languages.add(std::make_unique<CppLanguage>());
     languages.add(std::make_unique<CSharpLanguage>());
-    if (std::unique_ptr<ScriptLanguage> own = makeZioLanguage())
-        languages.add(std::move(own));
 }
 
 ScriptLanguage* Languages::add(std::unique_ptr<ScriptLanguage> language)

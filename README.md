@@ -45,7 +45,7 @@ Zio es de uso libre, pero no se puede vender: puedes usarlo y modificarlo gratis
 
 ## Scripts
 
-Zio tiene dos lenguajes de scripts, C++ y C#, y un lugar preparado para añadir el tuyo.
+Zio tiene dos lenguajes de scripts, C++ y C#.
 
 **Crear un script.** En el panel Archivos, clic derecho y Nuevo script de C++ o Nuevo script de C#. Escribes el nombre, se crea con su plantilla, se añade al nodo seleccionado y se abre en tu editor de código.
 
@@ -54,8 +54,6 @@ Zio tiene dos lenguajes de scripts, C++ y C#, y un lugar preparado para añadir 
 **Cualquier editor.** El proyecto incluye la configuración para VS Code, clangd, Visual Studio y Rider (`.clangd`, `.vscode` y `Scripts.csproj`). Proyecto > Abrir proyecto en el editor de código lo abre, y Proyecto > Elegir editor de código te deja usar el programa que prefieras.
 
 **Herramientas.** C++ usa el compilador de Visual Studio Build Tools y C# usa el SDK de .NET 8 o superior. Si falta alguno, el editor ofrece instalarlo con un clic. Las cabeceras del motor van dentro del propio editor, así que no hay carpetas extra ni CMake.
-
-**Tu propio lenguaje.** Un lenguaje es una clase que hereda de `zio::scripting::ScriptLanguage` (`include/zio/scripting/Language.h`): dice qué extensiones usa, su plantilla, cómo se compila y cómo se carga. El archivo `src/scripting/ZioLanguage.cpp` trae el esqueleto listo para rellenar. Se activa con `-DZIO_ENABLE_ZIO_LANGUAGE=ON` y, una vez activo, aparece solo en el menú Nuevo script, en la compilación automática y en el Inspector.
 
 ## Exportar, importar y jugar
 

@@ -66,7 +66,6 @@ add_library(engine STATIC
     src/pack/Lz.cpp
     third_party/monocypher/monocypher.c
     src/scripting/Language.cpp
-    src/scripting/ZioLanguage.cpp
     src/scene3d/Skeleton.cpp
     src/scene3d/AnimationGraph.cpp
     src/scene3d/Mesh.cpp
@@ -144,10 +143,6 @@ if(NOT WIN32)
     target_link_libraries(engine PUBLIC $<BUILD_INTERFACE:glfw> $<INSTALL_INTERFACE:-lglfw> ${CMAKE_DL_LIBS})
 endif()
 
-option(ZIO_ENABLE_ZIO_LANGUAGE "Registra el lenguaje propio de Zio (src/scripting/ZioLanguage.cpp)" OFF)
-if(ZIO_ENABLE_ZIO_LANGUAGE)
-    target_compile_definitions(engine PRIVATE ZIO_ENABLE_ZIO_LANGUAGE)
-endif()
 
 find_package(Threads REQUIRED)
 target_link_libraries(engine PUBLIC Threads::Threads)
