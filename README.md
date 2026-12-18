@@ -15,6 +15,7 @@ Zio es de uso libre, pero no se puede vender: puedes usarlo y modificarlo gratis
 **Gráficos 2D**
 - Sprites, texturas y textos con un sistema de nodos jerárquico.
 - Animación de sprites con hojas de cuadros y animaciones con nombre (bucle y velocidad), guardadas en la escena.
+- Mapas de mosaicos, emisores de partículas y atlas de texturas.
 - Escenas guardadas y cargadas desde archivos JSON.
 
 **Gráficos 3D**

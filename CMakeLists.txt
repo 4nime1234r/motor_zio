@@ -35,6 +35,7 @@ endif()
 
 add_library(engine STATIC
     src/assets/Image.cpp
+    src/assets/Png.cpp
     src/audio/AudioManager.cpp
     src/audio/Clip.cpp
     src/audio/ClipCache.cpp
@@ -51,6 +52,7 @@ add_library(engine STATIC
     src/platform/FileDialog.cpp
     src/prefs/Prefs.cpp
     src/render/DeviceVulkan.cpp
+    src/renderer/Atlas.cpp
     src/renderer/BatchRenderer.cpp
     src/renderer/TextureCache.cpp
     src/scene/SceneStack.cpp
@@ -74,6 +76,8 @@ add_library(engine STATIC
     src/scene3d/Scene3D.cpp
     src/scene3d/SceneIO3D.cpp
     src/scene2d/Sprite.cpp
+    src/scene2d/TileMap.cpp
+    src/scene2d/ParticleEmitter.cpp
     src/ui/BatchPainter.cpp
     src/ui/ColorPicker.cpp
     src/ui/Containers.cpp

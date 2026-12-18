@@ -13,6 +13,7 @@ set(ZIO_TESTS
     LightTest
     PrefabTest
     AudioTest
+    Graphics2DTest
 )
 
 foreach(testName IN LISTS ZIO_TESTS)

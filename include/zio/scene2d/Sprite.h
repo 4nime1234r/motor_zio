@@ -6,6 +6,7 @@
 
 #include "zio/core/Platform.h"
 #include "zio/render/Types.h"
+#include "zio/renderer/Atlas.h"
 #include "zio/renderer/Color.h"
 #include "zio/renderer/Texture.h"
 #include "zio/scene2d/Node.h"
@@ -48,6 +49,13 @@ public:
     void setFrame(int frame);
     int frame() const { return frame_; }
 
+    bool setAtlasRegion(const std::string& atlasPath, const std::string& region);
+    void setRegion(int x, int y, int w, int h);
+    void clearRegion();
+    bool hasRegion() const { return hasRegion_; }
+    const std::string& atlasPath() const { return atlasPath_; }
+    const std::string& regionName() const { return regionName_; }
+
     void addAnimation(SpriteAnimation animation);
     void clearAnimations();
     const std::vector<SpriteAnimation>& animations() const { return animations_; }
@@ -71,6 +79,10 @@ private:
     int rows_    = 1;
     int frame_   = 0;
     std::vector<SpriteAnimation> animations_;
+    bool hasRegion_ = false;
+    int regionX_ = 0, regionY_ = 0, regionW_ = 0, regionH_ = 0;
+    std::string atlasPath_;
+    std::string regionName_;
     std::string current_;
     bool playing_      = false;
     float clock_       = 0.f;

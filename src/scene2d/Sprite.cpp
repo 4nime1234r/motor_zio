@@ -33,9 +33,46 @@ void Sprite::setTexture(std::shared_ptr<renderer::Texture> texture)
 
 void Sprite::applyFrameSize()
 {
-    if (texture_)
+    if (hasRegion_)
+        setContentSize({static_cast<float>(regionW_), static_cast<float>(regionH_)});
+    else if (texture_)
         setContentSize({static_cast<float>(texture_->width) / static_cast<float>(columns_),
                         static_cast<float>(texture_->height) / static_cast<float>(rows_)});
+}
+
+bool Sprite::setAtlasRegion(const std::string& atlasPath, const std::string& region)
+{
+    const auto atlas = renderer::TextureAtlas::load(atlasPath);
+    if (!atlas)
+        return false;
+    const renderer::AtlasRegion* found = atlas->find(region);
+    if (!found)
+        return false;
+    setTexturePath(atlas->texturePath());
+    setRegion(found->x, found->y, found->w, found->h);
+    atlasPath_  = atlasPath;
+    regionName_ = region;
+    return true;
+}
+
+void Sprite::setRegion(int x, int y, int w, int h)
+{
+    hasRegion_ = w > 0 && h > 0;
+    regionX_   = x;
+    regionY_   = y;
+    regionW_   = w;
+    regionH_   = h;
+    atlasPath_.clear();
+    regionName_.clear();
+    applyFrameSize();
+}
+
+void Sprite::clearRegion()
+{
+    hasRegion_ = false;
+    atlasPath_.clear();
+    regionName_.clear();
+    applyFrameSize();
 }
 
 void Sprite::setSheet(int columns, int rows)
@@ -136,10 +173,19 @@ void Sprite::onDraw()
         world.transformPoint({0.f, size.y}),
         world.transformPoint({size.x, size.y}),
     };
-    const float cellW = 1.f / static_cast<float>(columns_);
-    const float cellH = 1.f / static_cast<float>(rows_);
-    const float u0    = static_cast<float>(frame_ % columns_) * cellW;
-    const float v0    = static_cast<float>(frame_ / columns_) * cellH;
+    float cellW = 1.f / static_cast<float>(columns_);
+    float cellH = 1.f / static_cast<float>(rows_);
+    float u0    = static_cast<float>(frame_ % columns_) * cellW;
+    float v0    = static_cast<float>(frame_ / columns_) * cellH;
+    if (hasRegion_)
+    {
+        const float tw = static_cast<float>(texture_->width);
+        const float th = static_cast<float>(texture_->height);
+        cellW          = static_cast<float>(regionW_) / tw;
+        cellH          = static_cast<float>(regionH_) / th;
+        u0             = static_cast<float>(regionX_) / tw;
+        v0             = static_cast<float>(regionY_) / th;
+    }
     const std::array<math::Vec2, 4> uvs = {
         math::Vec2{u0, v0},
         math::Vec2{u0 + cellW, v0},
