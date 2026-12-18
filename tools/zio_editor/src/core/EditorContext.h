@@ -7,6 +7,7 @@
 #include <string_view>
 #include <vector>
 
+#include "core/ProjectTemplates.h"
 #include "project/ProjectManager.h"
 #include "zio/scene3d/Node3D.h"
 #include "zio/scene3d/Scene3D.h"
@@ -74,6 +75,7 @@ public:
 
     bool createProject(const std::filesystem::path& parentDir, std::string_view name, std::string* error = nullptr);
     bool openProject(const std::filesystem::path& path, std::string* error = nullptr);
+    void setNewProjectTemplate(ProjectTemplate kind) { newTemplate_ = kind; }
     bool openScene(std::string_view projectRelativePath, std::string* error = nullptr);
 
     zio::scene3d::Node3D* addNode(NewNodeKind kind, std::string_view meshPath = {}, std::string* error = nullptr);
@@ -159,6 +161,7 @@ private:
     Snapshot current_;
     std::vector<Snapshot> undo_;
     std::vector<Snapshot> redo_;
+    ProjectTemplate newTemplate_ = ProjectTemplate::Empty;
 };
 
 }

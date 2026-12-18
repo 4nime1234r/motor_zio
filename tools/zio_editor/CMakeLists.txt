@@ -27,6 +27,7 @@ add_executable(zio_editor
     src/core/GameExport.cpp
     ../zio_player/PlayerApp.cpp
     src/core/RecentProject.cpp
+    src/core/ProjectTemplates.cpp
     src/core/Picking.cpp
     src/core/SelectionGizmo.cpp
     src/core/ViewportGrid.cpp

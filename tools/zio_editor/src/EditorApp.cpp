@@ -14,6 +14,7 @@
 #include <shellapi.h>
 
 #include "core/GameExport.h"
+#include "core/ProjectTemplates.h"
 #include "core/RecentProject.h"
 #include "ui/EditorIcons.h"
 #include "zio/jobs/JobSystem.h"
@@ -687,8 +688,18 @@ std::vector<MenuItem> EditorApp::projectItems()
     gameInfoItem.enabled  = open;
     MenuItem exportItem   = MenuItem::item("Exportar juego...", [this]() { showExport(); });
     exportItem.enabled    = open && !building_ && !context_.playing();
+    std::vector<MenuItem> recents;
+    for (const fs::path& path : readRecentProjects(recentFile_))
+        recents.push_back(MenuItem::item(path.filename().string() + "  (" + path.parent_path().string() + ")", [this, path]() {
+            context_.request(Action{ActionKind::OpenProject, {}, path});
+            statusErrorText_.clear();
+        }));
+    const bool hasRecents = !recents.empty();
+    MenuItem recentItem   = MenuItem::submenuItem("Proyectos recientes", std::move(recents));
+    recentItem.enabled    = hasRecents;
     return {MenuItem::item("Nuevo proyecto...", [this]() { showNewProject(); }),
             MenuItem::item("Abrir proyecto...", [this]() { showOpenProject(); }),
+            std::move(recentItem),
             MenuItem::line(),
             std::move(compile),
             std::move(openCode),
@@ -1557,12 +1568,27 @@ void EditorApp::showNewProject()
     parent->setText(fs::current_path(ec).string());
     content->add<Label>(std::string("Nombre"));
     auto* name  = content->add<LineEdit>();
+    content->add<Label>(std::string("Plantilla"));
+    auto chosen = std::make_shared<ProjectTemplate>(ProjectTemplate::Empty);
+    auto boxes  = std::make_shared<std::vector<std::pair<ProjectTemplate, CheckBox*>>>();
+    for (const auto& [kind, title] : projectTemplates())
+    {
+        auto* box = content->add<CheckBox>(title);
+        box->setChecked(kind == *chosen);
+        boxes->push_back({kind, box});
+    }
+    for (const auto& [kind, box] : *boxes)
+        box->setOnToggled([chosen, boxes, kind = kind](bool) {
+            *chosen = kind;
+            for (const auto& [other, check] : *boxes)
+                check->setChecked(other == kind);
+        });
     auto* error = content->add<Label>(std::string());
     error->setColor(ui_->theme().danger);
     dialog->setContent(std::move(content));
 
     Dialog* raw = dialog.get();
-    auto confirm = [this, raw, parent, name, error]() {
+    auto confirm = [this, raw, parent, name, error, chosen]() {
         const std::string parentText = parent->text();
         const std::string nameText   = name->text();
         std::string problem;
@@ -1572,6 +1598,7 @@ void EditorApp::showNewProject()
             return;
         }
         raw->close();
+        context_.setNewProjectTemplate(*chosen);
         context_.request(Action{ActionKind::CreateProject, nameText, parentText});
         statusErrorText_.clear();
     };

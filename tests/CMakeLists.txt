@@ -38,6 +38,15 @@ target_link_libraries(AssetFilesTest PRIVATE zio::engine)
 target_compile_options(AssetFilesTest PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
 add_test(NAME AssetFilesTest COMMAND AssetFilesTest)
 
+add_executable(TemplateTest TemplateTest.cpp
+    ../tools/zio_editor/src/core/ProjectTemplates.cpp
+    ../tools/zio_editor/src/core/RecentProject.cpp
+    ../tools/zio_editor/src/project/ProjectManager.cpp)
+target_include_directories(TemplateTest PRIVATE ../tools/zio_editor/src ../src)
+target_link_libraries(TemplateTest PRIVATE zio::engine)
+target_compile_options(TemplateTest PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
+add_test(NAME TemplateTest COMMAND TemplateTest)
+
 add_executable(ProjectInfoTest ProjectInfoTest.cpp
     ../tools/zio_editor/src/project/ProjectManager.cpp)
 target_include_directories(ProjectInfoTest PRIVATE ../tools/zio_editor/src ../src)

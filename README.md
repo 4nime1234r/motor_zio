@@ -67,6 +67,7 @@ El reproductor pide la contraseña, comprueba la firma y muestra el nombre y el 
 El editor vive en `tools/zio_editor` y está hecho con `zio::ui`.
 
 **Proyectos y escenas**
+- Proyectos recientes en el menú y plantillas al crear uno nuevo.
 - Crear y abrir proyectos. Cada proyecto es una carpeta con `project.zio` y subcarpetas de modelos, texturas, audio, scripts y escenas.
 - Abrir, guardar y guardar como escenas 3D, con aviso si hay cambios sin guardar.
 - Botón Jugar para ver la escena con su cámara y detenerla restaurando el estado editado.

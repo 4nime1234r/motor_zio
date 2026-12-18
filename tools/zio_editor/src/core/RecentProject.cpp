@@ -1,5 +1,6 @@
 #include "core/RecentProject.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <fstream>
 #include <string>
@@ -18,39 +19,52 @@ fs::path recentProjectFile()
     return fs::path(appData) / "ZioEditor" / "ultimo_proyecto.txt";
 }
 
-std::optional<fs::path> readRecentProject(const fs::path& file)
+std::vector<fs::path> readRecentProjects(const fs::path& file)
 {
+    std::vector<fs::path> projects;
     if (file.empty())
-        return std::nullopt;
+        return projects;
 
     std::ifstream in(file, std::ios::binary);
-    if (!in)
-        return std::nullopt;
-
     std::string line;
-    std::getline(in, line);
+    bool first = true;
+    while (std::getline(in, line))
+    {
+        if (first && line.size() >= 3 && static_cast<unsigned char>(line[0]) == 0xEF &&
+            static_cast<unsigned char>(line[1]) == 0xBB && static_cast<unsigned char>(line[2]) == 0xBF)
+            line.erase(0, 3);
+        first = false;
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t'))
+            line.pop_back();
+        while (!line.empty() && (line.front() == ' ' || line.front() == '\t'))
+            line.erase(0, 1);
+        if (line.empty())
+            continue;
 
-    if (line.size() >= 3 && static_cast<unsigned char>(line[0]) == 0xEF && static_cast<unsigned char>(line[1]) == 0xBB &&
-        static_cast<unsigned char>(line[2]) == 0xBF)
-        line.erase(0, 3);
-    while (!line.empty() && (line.back() == '\r' || line.back() == '\n' || line.back() == ' ' || line.back() == '\t'))
-        line.pop_back();
-    while (!line.empty() && (line.front() == ' ' || line.front() == '\t'))
-        line.erase(0, 1);
-    if (line.empty())
-        return std::nullopt;
+        const fs::path project(line);
+        std::error_code ec;
+        if (fs::is_directory(project, ec) && std::find(projects.begin(), projects.end(), project) == projects.end())
+            projects.push_back(project);
+    }
+    return projects;
+}
 
-    const fs::path project(line);
-    std::error_code ec;
-    if (!fs::is_directory(project, ec))
+std::optional<fs::path> readRecentProject(const fs::path& file)
+{
+    const std::vector<fs::path> projects = readRecentProjects(file);
+    if (projects.empty())
         return std::nullopt;
-    return project;
+    return projects.front();
 }
 
 bool writeRecentProject(const fs::path& file, const fs::path& projectRoot)
 {
     if (file.empty() || projectRoot.empty())
         return false;
+
+    std::vector<fs::path> projects = readRecentProjects(file);
+    projects.erase(std::remove(projects.begin(), projects.end(), projectRoot), projects.end());
+    projects.insert(projects.begin(), projectRoot);
 
     std::error_code ec;
     fs::create_directories(file.parent_path(), ec);
@@ -60,7 +74,8 @@ bool writeRecentProject(const fs::path& file, const fs::path& projectRoot)
     std::ofstream out(file, std::ios::binary | std::ios::trunc);
     if (!out)
         return false;
-    out << projectRoot.string() << "\n";
+    for (const fs::path& project : projects)
+        out << project.string() << "\n";
     return static_cast<bool>(out);
 }
 

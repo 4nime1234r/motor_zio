@@ -290,7 +290,13 @@ bool EditorContext::createProject(const fs::path& parentDir, std::string_view na
     project_ = std::move(candidate);
     resetScene();
     enterProjectDirectory();
-    return true;
+
+    const ProjectTemplate kind = newTemplate_;
+    newTemplate_               = ProjectTemplate::Empty;
+    std::string scene;
+    if (!applyProjectTemplate(project_.rootDir(), kind, &scene, error))
+        return false;
+    return scene.empty() || openScene(scene, error);
 }
 
 bool EditorContext::openProject(const fs::path& path, std::string* error)
