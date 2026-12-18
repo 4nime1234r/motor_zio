@@ -66,6 +66,7 @@ add_library(engine STATIC
     src/scripting/NativeScripts.cpp
     src/pack/Package.cpp
     src/pack/Lz.cpp
+    src/pack/TrustList.cpp
     third_party/monocypher/monocypher.c
     src/scripting/Language.cpp
     src/scene3d/Skeleton.cpp

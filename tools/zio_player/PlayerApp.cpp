@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+#include "zio/pack/TrustList.h"
 #include "zio/scripting/DotNet.h"
 #include "zio/scripting/Language.h"
 #include "zio/zio.h"
@@ -146,6 +147,11 @@ protected:
             showUnlock();
             return true;
         }
+        if (!smoke_ && authorTrust() == zio::pack::AuthorTrust::Mismatch)
+        {
+            showMismatch();
+            return true;
+        }
         unlock({});
         return true;
     }
@@ -254,6 +260,40 @@ private:
         ui_->openPopup(std::move(dialog));
     }
 
+    zio::pack::AuthorTrust authorTrust() const
+    {
+        if (!header_.signedPackage)
+            return zio::pack::AuthorTrust::Unknown;
+        return zio::pack::checkAuthor(zio::pack::defaultTrustFile(), zio::pack::fingerprint(header_.publicKey),
+                                      header_.info.author);
+    }
+
+    void showMismatch()
+    {
+        using namespace zio::ui;
+        auto dialog  = std::make_unique<Dialog>("La firma no es la de siempre");
+        auto content = std::make_unique<VBox>();
+        for (const std::string& text : wrap("Ya confías en un autor llamado " + header_.info.author +
+                                                ", pero este juego está firmado con otra clave. Puede que no sea suyo.",
+                                            62))
+            content->add<Label>(text);
+        content->add<Label>("Huella: " + zio::pack::fingerprint(header_.publicKey))->setColor(ui_->theme().danger);
+        dialog->setContent(std::move(content));
+        dialog->setWidth(560.f);
+
+        Dialog* raw = dialog.get();
+        dialog->addButton("Salir", [this, raw]() {
+            raw->close();
+            requestExit();
+        }, true);
+        dialog->addButton("Jugar de todos modos", [this, raw]() {
+            raw->close();
+            unlock({});
+        });
+        dialog->setOnCancel([this]() { requestExit(); });
+        ui_->openPopup(std::move(dialog));
+    }
+
     void showUnlock()
     {
         using namespace zio::ui;
@@ -269,8 +309,23 @@ private:
         for (const std::string& text : wrap(info.description, 62))
             content->add<Label>(text);
         if (header_.signedPackage)
-            content->add<Label>("Firmado por el autor. Huella: " + zio::pack::fingerprint(header_.publicKey))
-                ->setColor(rgb(0x4ade80));
+        {
+            const std::string print          = zio::pack::fingerprint(header_.publicKey);
+            const zio::pack::AuthorTrust trust = authorTrust();
+            const bool mismatch              = trust == zio::pack::AuthorTrust::Mismatch;
+            content->add<Label>("Firmado. Huella: " + print)->setColor(mismatch ? ui_->theme().danger : rgb(0x4ade80));
+            if (mismatch)
+                content->add<Label>(std::string("Ojo: confías en un autor con este nombre, pero con otra clave."))
+                    ->setColor(ui_->theme().danger);
+            auto* box = content->add<CheckBox>("Confiar en este autor");
+            box->setChecked(trust == zio::pack::AuthorTrust::Trusted);
+            box->setOnToggled([print, name = info.author](bool checked) {
+                if (checked)
+                    zio::pack::trustAuthor(zio::pack::defaultTrustFile(), print, name);
+                else
+                    zio::pack::forgetAuthor(zio::pack::defaultTrustFile(), print);
+            });
+        }
         else
             content->add<Label>(std::string("Sin firma del autor"))->setColor(ui_->theme().textDim);
         content->add<Label>(std::string("Este juego está cifrado. Escribe la contraseña para jugar."));

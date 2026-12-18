@@ -14,6 +14,7 @@ set(ZIO_TESTS
     PrefabTest
     AudioTest
     Graphics2DTest
+    TrustListTest
 )
 
 foreach(testName IN LISTS ZIO_TESTS)
