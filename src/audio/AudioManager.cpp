@@ -574,10 +574,95 @@ void AudioManager::update()
 
 #include <miniaudio.h>
 
+#include <algorithm>
+#include <memory>
 #include <string>
+#include <vector>
 
 namespace zio::audio
 {
+
+namespace
+{
+
+struct Delay
+{
+    std::vector<float> line;
+    std::size_t at = 0;
+    float store    = 0.f;
+};
+
+struct Reverb
+{
+    ma_node_base base{};
+    ma_uint32 channels = 0;
+    float wet          = 0.f;
+    std::vector<Delay> combs;
+    std::vector<Delay> allpasses;
+};
+
+constexpr std::size_t kCombs     = 4;
+constexpr std::size_t kAllpasses = 2;
+
+void processReverb(ma_node* node, const float** in, ma_uint32* inCount, float** out, ma_uint32* outCount)
+{
+    Reverb& reverb = *static_cast<Reverb*>(node);
+    const ma_uint32 frames = *outCount;
+    for (ma_uint32 frame = 0; frame < frames; ++frame)
+        for (ma_uint32 channel = 0; channel < reverb.channels; ++channel)
+        {
+            const std::size_t index = static_cast<std::size_t>(frame) * reverb.channels + channel;
+            const float dry         = in && in[0] && frame < *inCount ? in[0][index] : 0.f;
+            float wet               = 0.f;
+            for (std::size_t c = 0; c < kCombs; ++c)
+            {
+                Delay& comb       = reverb.combs[channel * kCombs + c];
+                const float value = comb.line[comb.at];
+                comb.store        = value * 0.7f + comb.store * 0.3f;
+                comb.line[comb.at] = dry + comb.store * 0.82f;
+                comb.at           = (comb.at + 1) % comb.line.size();
+                wet += value;
+            }
+            wet *= 0.25f;
+            for (std::size_t a = 0; a < kAllpasses; ++a)
+            {
+                Delay& all        = reverb.allpasses[channel * kAllpasses + a];
+                const float value = all.line[all.at];
+                all.line[all.at]  = wet + value * 0.5f;
+                all.at            = (all.at + 1) % all.line.size();
+                wet               = value - wet;
+            }
+            out[0][index] = dry * (1.f - reverb.wet) + wet * reverb.wet;
+        }
+}
+
+ma_node_vtable kReverbTable = {processReverb, nullptr, 1, 1,
+                               MA_NODE_FLAG_CONTINUOUS_PROCESSING | MA_NODE_FLAG_ALLOW_NULL_INPUT};
+
+std::unique_ptr<Reverb> makeReverb(ma_engine& engine, float wet)
+{
+    auto reverb      = std::make_unique<Reverb>();
+    reverb->channels = ma_engine_get_channels(&engine);
+    reverb->wet      = wet;
+    const float rate = static_cast<float>(ma_engine_get_sample_rate(&engine));
+    for (ma_uint32 channel = 0; channel < reverb->channels; ++channel)
+    {
+        const float spread = static_cast<float>(channel) * 0.0007f;
+        for (const float seconds : {0.0297f, 0.0371f, 0.0411f, 0.0437f})
+            reverb->combs.push_back({std::vector<float>(static_cast<std::size_t>((seconds + spread) * rate) + 1)});
+        for (const float seconds : {0.0050f, 0.0017f})
+            reverb->allpasses.push_back({std::vector<float>(static_cast<std::size_t>((seconds + spread) * rate) + 1)});
+    }
+    ma_node_config config  = ma_node_config_init();
+    config.vtable          = &kReverbTable;
+    config.pInputChannels  = &reverb->channels;
+    config.pOutputChannels = &reverb->channels;
+    if (ma_node_init(ma_engine_get_node_graph(&engine), &config, nullptr, &reverb->base) != MA_SUCCESS)
+        return nullptr;
+    return reverb;
+}
+
+}
 
 struct AudioManager::Impl
 {
@@ -595,6 +680,9 @@ struct AudioManager::Impl
         std::string name;
         std::unique_ptr<ma_sound_group> group;
         BusHandle parent = kInvalidBusHandle;
+        std::unique_ptr<ma_lpf_node> lowPass;
+        std::unique_ptr<ma_hpf_node> highPass;
+        std::unique_ptr<Reverb> reverb;
     };
 
     bool ready = false;
@@ -623,6 +711,34 @@ struct AudioManager::Impl
             return kInvalidBusHandle;
         buses.push_back(std::move(bus));
         return static_cast<BusHandle>(buses.size());
+    }
+
+    void rewire(Bus& bus)
+    {
+        Bus* parent   = find(bus.parent);
+        ma_node* tail = parent ? static_cast<ma_node*>(parent->group.get()) : ma_engine_get_endpoint(&engine);
+        const auto chain = [&tail](ma_node* node) {
+            ma_node_attach_output_bus(node, 0, tail, 0);
+            tail = node;
+        };
+        if (bus.reverb)
+            chain(bus.reverb.get());
+        if (bus.lowPass)
+            chain(bus.lowPass.get());
+        if (bus.highPass)
+            chain(bus.highPass.get());
+        chain(bus.group.get());
+    }
+
+    static void release(std::unique_ptr<ma_lpf_node> lowPass, std::unique_ptr<ma_hpf_node> highPass,
+                        std::unique_ptr<Reverb> reverb)
+    {
+        if (lowPass)
+            ma_lpf_node_uninit(lowPass.get(), nullptr);
+        if (highPass)
+            ma_hpf_node_uninit(highPass.get(), nullptr);
+        if (reverb)
+            ma_node_uninit(&reverb->base, nullptr);
     }
 
     static void destroy(Voice& voice)
@@ -673,7 +789,10 @@ void AudioManager::shutdown()
     impl_->voices.clear();
     for (auto it = impl_->buses.rbegin(); it != impl_->buses.rend(); ++it)
         if (it->group)
+        {
             ma_sound_group_uninit(it->group.get());
+            Impl::release(std::move(it->lowPass), std::move(it->highPass), std::move(it->reverb));
+        }
     impl_->buses.clear();
     ma_engine_uninit(&impl_->engine);
     impl_->ready = false;
@@ -845,12 +964,61 @@ void AudioManager::setBusVolume(BusHandle bus, float volume)
         ma_sound_group_set_volume(target->group.get(), std::max(volume, 0.f));
 }
 
-bool AudioManager::setBusEffect(BusHandle, Effect, float)
+bool AudioManager::setBusEffect(BusHandle bus, Effect effect, float value)
 {
-    return false;
+    Impl::Bus* target = impl_->find(bus);
+    if (!target)
+        return false;
+    ma_node_graph* graph     = ma_engine_get_node_graph(&impl_->engine);
+    const ma_uint32 channels = ma_engine_get_channels(&impl_->engine);
+    const ma_uint32 rate     = ma_engine_get_sample_rate(&impl_->engine);
+
+    if (effect == Effect::Reverb)
+    {
+        auto reverb = makeReverb(impl_->engine, std::clamp(value, 0.f, 1.f));
+        if (!reverb)
+            return false;
+        std::swap(target->reverb, reverb);
+        impl_->rewire(*target);
+        Impl::release(nullptr, nullptr, std::move(reverb));
+        return true;
+    }
+
+    const double hz = std::clamp(value, 10.f, static_cast<float>(rate) * 0.25f);
+    std::unique_ptr<ma_lpf_node> lowPass;
+    std::unique_ptr<ma_hpf_node> highPass;
+    if (effect == Effect::LowPass)
+    {
+        lowPass                         = std::make_unique<ma_lpf_node>();
+        const ma_lpf_node_config config = ma_lpf_node_config_init(channels, rate, hz, 2);
+        if (ma_lpf_node_init(graph, &config, nullptr, lowPass.get()) != MA_SUCCESS)
+            return false;
+    }
+    else
+    {
+        highPass                        = std::make_unique<ma_hpf_node>();
+        const ma_hpf_node_config config = ma_hpf_node_config_init(channels, rate, hz, 2);
+        if (ma_hpf_node_init(graph, &config, nullptr, highPass.get()) != MA_SUCCESS)
+            return false;
+    }
+    std::swap(target->lowPass, lowPass);
+    std::swap(target->highPass, highPass);
+    impl_->rewire(*target);
+    Impl::release(std::move(lowPass), std::move(highPass), nullptr);
+    return true;
 }
 
-void AudioManager::clearBusEffects(BusHandle) {}
+void AudioManager::clearBusEffects(BusHandle bus)
+{
+    Impl::Bus* target = impl_->find(bus);
+    if (!target)
+        return;
+    auto lowPass  = std::move(target->lowPass);
+    auto highPass = std::move(target->highPass);
+    auto reverb   = std::move(target->reverb);
+    impl_->rewire(*target);
+    Impl::release(std::move(lowPass), std::move(highPass), std::move(reverb));
+}
 
 void AudioManager::update()
 {
