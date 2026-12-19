@@ -135,6 +135,12 @@ bool CodePanel::open(const fs::path& path, std::size_t line, std::size_t column)
                 rebuildList();
             }
         });
+        document->edit->setBreakpoints(breakpoints_[raw->path]);
+        document->edit->setOnBreakpointsChanged([this, raw]() {
+            breakpoints_[raw->path] = raw->edit->breakpoints();
+            if (onBreakpoints_)
+                onBreakpoints_();
+        });
         documents_.push_back(std::move(document));
         applyMarkers(*documents_.back());
     }
@@ -266,6 +272,28 @@ void CodePanel::addDiagnostic(const zio::ui::Diagnostic& diagnostic)
     diagnostics_.push_back(diagnostic);
     for (auto& document : documents_)
         applyMarkers(*document);
+}
+
+std::vector<Breakpoint> CodePanel::breakpoints() const
+{
+    std::vector<Breakpoint> out;
+    for (const auto& [file, lines] : breakpoints_)
+        for (const std::size_t line : lines)
+            out.push_back({file, line});
+    return out;
+}
+
+void CodePanel::toggleBreakpointAtCaret()
+{
+    if (current_ < documents_.size())
+        documents_[current_]->edit->toggleBreakpoint(documents_[current_]->edit->caretLine() + 1);
+}
+
+void CodePanel::setExecutionLine(const fs::path& path, std::size_t line)
+{
+    std::error_code ec;
+    for (auto& document : documents_)
+        document->edit->setExecutionLine(line && fs::equivalent(document->path, path, ec) ? line : 0);
 }
 
 void CodePanel::applyFont(float scale)

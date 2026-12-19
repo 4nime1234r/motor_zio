@@ -56,9 +56,10 @@ public static unsafe class Bridge
                 return -1;
             }
 
-            byte[] bytes = File.ReadAllBytes(path);
             context = new ScriptContext();
-            Assembly assembly = context.LoadFromStream(new MemoryStream(bytes));
+            Assembly assembly = File.Exists(Path.ChangeExtension(path, ".pdb"))
+                ? context.LoadFromAssemblyPath(Path.GetFullPath(path))
+                : context.LoadFromStream(new MemoryStream(File.ReadAllBytes(path)));
             foreach (Type type in assembly.GetTypes())
             {
                 if (!type.IsAbstract && typeof(Script).IsAssignableFrom(type) && type.GetConstructor(Type.EmptyTypes) != null)

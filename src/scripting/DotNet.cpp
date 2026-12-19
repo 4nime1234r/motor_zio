@@ -1151,7 +1151,7 @@ void DotNetRuntime::prepareProject(const fs::path& projectDir)
 }
 
 bool DotNetRuntime::buildScripts(const fs::path& projectDir, const std::function<void(const std::string&)>& onLine,
-                                 std::string* error)
+                                 std::string* error, bool debug)
 {
     const auto fail = [&](const std::string& message) {
         if (error)
@@ -1181,8 +1181,9 @@ bool DotNetRuntime::buildScripts(const fs::path& projectDir, const std::function
         return fail("No se pudo crear la tuberia para dotnet");
     SetHandleInformation(readPipe, HANDLE_FLAG_INHERIT, 0);
 
-    std::wstring command = quoted(findDotnet()) + L" build " + quoted(projectDir / "Scripts.csproj") + L" -c Release -o " +
-                           quoted(work / "bin") + L" --nologo -v q -nodeReuse:false";
+    std::wstring command = quoted(findDotnet()) + L" build " + quoted(projectDir / "Scripts.csproj") +
+                           (debug ? L" -c Debug -p:DebugType=portable -p:Optimize=false -o " : L" -c Release -o ") +
+                           quoted(projectDir / ".zio" / (debug ? "csharp-debug" : "bin")) + L" --nologo -v q -nodeReuse:false";
     STARTUPINFOW startup{};
     startup.cb         = sizeof(startup);
     startup.dwFlags    = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW;
@@ -1228,7 +1229,7 @@ bool DotNetRuntime::buildScripts(const fs::path& projectDir, const std::function
 
     if (exitCode != 0)
         return fail("La compilacion de los scripts de C# fallo.");
-    if (!fs::exists(scriptsDllPath(projectDir), ec))
+    if (!fs::exists(projectDir / ".zio" / (debug ? "csharp-debug" : "bin") / "Scripts.dll", ec))
         return fail("La compilacion termino pero no se genero Scripts.dll.");
     return true;
 }
@@ -1264,7 +1265,7 @@ std::vector<std::string> DotNetRuntime::scriptNames() const { return {}; }
 unsigned DotNetRuntime::generation() const { return 0; }
 std::filesystem::path DotNetRuntime::bridgePath() const { return {}; }
 bool DotNetRuntime::dotnetSdkAvailable() { return false; }
-bool DotNetRuntime::buildScripts(const std::filesystem::path&, const std::function<void(const std::string&)>&, std::string*) { return false; }
+bool DotNetRuntime::buildScripts(const std::filesystem::path&, const std::function<void(const std::string&)>&, std::string*, bool) { return false; }
 std::filesystem::path DotNetRuntime::scriptsDllPath(const std::filesystem::path& projectDir) { return projectDir / ".zio" / "bin" / "Scripts.dll"; }
 bool DotNetRuntime::installSdk(std::string* error)
 {

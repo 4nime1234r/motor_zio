@@ -240,7 +240,7 @@ float TextEdit::gutterWidth() const
     if (!code_)
         return 0.f;
     const std::string digits(std::to_string((std::max)(std::size_t{100}, lineStarts_.size())).size(), '0');
-    return textFont().textWidth(digits) + 18.f;
+    return textFont().textWidth(digits) + 30.f;
 }
 
 void TextEdit::setHighlighter(Highlighter highlighter)
@@ -502,9 +502,35 @@ void TextEdit::moveVertical(int lines, bool extend)
     desiredX_ = keep;
 }
 
+void TextEdit::toggleBreakpoint(std::size_t line)
+{
+    if (line == 0 || line > lineStarts_.size())
+        return;
+    if (!breakpoints_.erase(line))
+        breakpoints_.insert(line);
+    if (onBreakpoints_)
+        onBreakpoints_();
+}
+
 void TextEdit::changed()
 {
+    const std::size_t before = lineStarts_.size();
     rebuildLines();
+    if (lineStarts_.size() != before && !breakpoints_.empty())
+    {
+        const auto delta        = static_cast<std::ptrdiff_t>(lineStarts_.size()) - static_cast<std::ptrdiff_t>(before);
+        const std::size_t here  = lineOf(caret_) + 1;
+        const std::size_t first = delta > 0 ? here - (std::min)(here - 1, static_cast<std::size_t>(delta)) : here;
+        std::set<std::size_t> moved;
+        for (const std::size_t line : breakpoints_)
+        {
+            const std::ptrdiff_t shifted = static_cast<std::ptrdiff_t>(line) + (line > first ? delta : 0);
+            moved.insert(static_cast<std::size_t>((std::max)(shifted, std::ptrdiff_t{1})));
+        }
+        breakpoints_ = std::move(moved);
+        if (onBreakpoints_)
+            onBreakpoints_();
+    }
     restartBlink();
     ensureCaretVisible();
     if (onChanged_)
@@ -577,8 +603,14 @@ void TextEdit::draw(Painter& painter)
              line < lineStarts_.size() && static_cast<float>(line) * lh - scrollY_ < area.h; ++line)
         {
             const std::string number = std::to_string(line + 1);
-            painter.text(f, {std::floor(area.x - 10.f - f.textWidth(number)), std::floor(area.y + static_cast<float>(line) * lh - scrollY_ + 1.f)},
-                         number, t.textDim);
+            const float top = std::floor(area.y + static_cast<float>(line) * lh - scrollY_);
+            painter.text(f, {std::floor(area.x - 10.f - f.textWidth(number)), top + 1.f}, number, t.textDim);
+            if (breakpoints_.count(line + 1))
+            {
+                const float size = std::floor(lh * 0.55f);
+                painter.fillRoundRect({area.x - gutter + 4.f, std::floor(top + (lh - size) * 0.5f), size, size}, rgb(0xe5484d),
+                                      size * 0.5f);
+            }
         }
         painter.popClip();
     }
@@ -602,6 +634,8 @@ void TextEdit::draw(Painter& painter)
                 marker = &candidate;
         if (marker)
             painter.fillRect({area.x, y, area.w, lh}, marker->error ? rgb(0xff5c5c, 0.20f) : rgb(0xffc857, 0.18f));
+        if (executionLine_ == line + 1)
+            painter.fillRect({area.x, y, area.w, lh}, rgb(0xf5d90a, 0.28f));
 
         if (focused() && selFrom != selTo && selTo > s && selFrom <= e)
         {
@@ -667,6 +701,13 @@ bool TextEdit::onMouseDown(const MouseEvent& event)
 {
     if (event.button != events::MouseButton::Left)
         return false;
+    if (code_ && onBreakpoints_ && event.position.x < textArea().x)
+    {
+        const float row = (event.position.y - textArea().y + scrollY_) / lineHeight();
+        if (row >= 0.f)
+            toggleBreakpoint(static_cast<std::size_t>(row) + 1);
+        return true;
+    }
     const std::size_t index = indexAt(event.position);
     if (event.clicks >= 3)
     {

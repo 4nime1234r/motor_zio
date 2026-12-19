@@ -2736,6 +2736,12 @@ class TextEdit final : public Widget
     void setMarkers(std::vector<LineMarker> markers) { markers_ = std::move(markers); }
     const std::vector<LineMarker>& markers() const { return markers_; }
     void goTo(std::size_t line, std::size_t column = 1);
+    void setBreakpoints(std::set<std::size_t> lines) { breakpoints_ = std::move(lines); }
+    const std::set<std::size_t>& breakpoints() const { return breakpoints_; }
+    void toggleBreakpoint(std::size_t line);
+    void setOnBreakpointsChanged(std::function<void()> callback) { onBreakpoints_ = std::move(callback); }
+    void setExecutionLine(std::size_t line) { executionLine_ = line; }
+    std::size_t executionLine() const { return executionLine_; }
     std::size_t caretColumn() const;
     bool caretRect(Rect& out) const override;
     std::string accessibleText() const override;
@@ -3323,7 +3329,7 @@ class DotNetRuntime
     std::filesystem::path bridgePath() const;
     static bool dotnetSdkAvailable();
     static bool buildScripts(const std::filesystem::path& projectDir, const std::function<void(const std::string&)>& onLine,
-                             std::string* error = nullptr);
+                             std::string* error = nullptr, bool debug = false);
     static std::filesystem::path scriptsDllPath(const std::filesystem::path& projectDir);
     static bool installSdk(std::string* error = nullptr);
     static void prepareProject(const std::filesystem::path& projectDir);
@@ -3387,7 +3393,7 @@ class NativeScripts
     static void prepareProject(const std::filesystem::path& projectDir);
     static bool buildScripts(const std::filesystem::path& projectDir, const std::function<void(const std::string&)>& onLine,
                              std::string* error = nullptr, const std::string& hostExecutable = {},
-                             std::filesystem::path* outputDll = nullptr);
+                             std::filesystem::path* outputDll = nullptr, bool debug = false);
     bool load(const std::filesystem::path& scriptsDll, std::string* error = nullptr);
     void unload();
     std::vector<std::string> scriptNames() const;

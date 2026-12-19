@@ -27,6 +27,11 @@ add_executable(zio_editor
     src/core/GameExport.cpp
     ../zio_player/PlayerApp.cpp
     src/core/RecentProject.cpp
+    src/debug/DebugGame.cpp
+    src/ui/DebugPanel.cpp
+    src/debug/ManagedDebugger.cpp
+    src/debug/NativeDebugger.cpp
+    src/debug/Netcoredbg.cpp
     src/core/ProjectTemplates.cpp
     src/core/Picking.cpp
     src/core/SelectionGizmo.cpp
@@ -63,7 +68,7 @@ if(ZIO_EDITOR_UPDATER)
     target_compile_definitions(zio_editor PRIVATE ZIO_EDITOR_UPDATER=1)
 endif()
 
-target_link_libraries(zio_editor PRIVATE zio::engine psapi winhttp bcrypt)
+target_link_libraries(zio_editor PRIVATE zio::engine psapi winhttp bcrypt dbghelp)
 if(MSVC)
     target_compile_definitions(zio_editor PRIVATE ZIO_SHARED_LIB ZIO_EXPORTS)
     set_target_properties(zio_editor PROPERTIES ENABLE_EXPORTS ON)

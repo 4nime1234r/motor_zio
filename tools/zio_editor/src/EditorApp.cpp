@@ -86,7 +86,7 @@ fs::path layoutSettingsPath()
 }
 
 EditorApp::EditorApp()
-    : viewport_(context_), hierarchy_(*this), inspector_(*this), files_(*this), output_(*this), performance_(*this), code_(*this)
+    : viewport_(context_), hierarchy_(*this), inspector_(*this), files_(*this), output_(*this), performance_(*this), code_(*this), debug_(*this, code_)
 {
 }
 
@@ -501,7 +501,7 @@ void EditorApp::pollScripts(float dt)
     if (pollTimer_ < 1.f)
         return;
     pollTimer_ = 0.f;
-    if (!context_.project().isOpen() || building_ || context_.playing() || ui_->hasPopups())
+    if (!context_.project().isOpen() || building_ || debug_.active() || context_.playing() || ui_->hasPopups())
         return;
     buildScripts(false, true, false);
 }
@@ -604,6 +604,11 @@ void EditorApp::showCodeEditorDialog()
 
 void EditorApp::togglePlay()
 {
+    if (debug_.active())
+    {
+        log("Detén el depurador antes de jugar.");
+        return;
+    }
     if (!context_.playing())
         code_.saveAll();
     if (context_.playing())
@@ -657,6 +662,32 @@ void EditorApp::handleKey(const zio::events::KeyEvent& event)
         }
         saveCurrentScene();
         return;
+    }
+    if (!context_.hasPending() && !ui_->hasPopups())
+    {
+        switch (event.code)
+        {
+        case KeyCode::F6:
+            if (shift_)
+                debug_.stop();
+            else if (debug_.paused())
+                debug_.command(DebugCommand::Continue);
+            else if (!building_)
+                debug_.start();
+            return;
+        case KeyCode::F9:
+            if (codeInFront())
+                code_.toggleBreakpointAtCaret();
+            return;
+        case KeyCode::F10:
+            debug_.command(DebugCommand::StepOver);
+            return;
+        case KeyCode::F11:
+            debug_.command(shift_ ? DebugCommand::StepOut : DebugCommand::StepInto);
+            return;
+        default:
+            break;
+        }
     }
     if (event.code == KeyCode::F5 && !event.repeat && !context_.hasPending() && !ui_->hasPopups())
     {
@@ -871,6 +902,7 @@ std::vector<MenuItem> EditorApp::viewItems()
     panels.push_back(MenuItem::submenuItem("Inspector", sideItems("inspector")));
     panels.push_back(MenuItem::submenuItem("Salida", sideItems("salida")));
     panels.push_back(MenuItem::submenuItem("Rendimiento", sideItems("rendimiento")));
+    panels.push_back(MenuItem::submenuItem("Depurador", sideItems("depurador")));
     const auto change = [this](auto apply) {
         return [this, apply]() {
             AccessibilityOptions options = accessibility_;
@@ -900,7 +932,8 @@ std::vector<MenuItem> EditorApp::viewItems()
                 dock_->movePanel("inspector", zio::ui::DockSide::Right);
                 dock_->movePanel("salida", zio::ui::DockSide::Bottom);
                 dock_->movePanel("rendimiento", zio::ui::DockSide::Bottom);
-                dock_->setFractions(0.2f, 0.24f, 0.26f);
+                dock_->movePanel("depurador", zio::ui::DockSide::Bottom);
+    dock_->setFractions(0.2f, 0.24f, 0.26f);
                 saveLayout();
             })};
 }
@@ -994,6 +1027,8 @@ void EditorApp::buildUi()
     dock_->addPanel("inspector", "Inspector", inspector_.build(), zio::ui::DockSide::Right);
     dock_->addPanel("salida", "Salida", output_.build(), zio::ui::DockSide::Bottom);
     dock_->addPanel("rendimiento", "Rendimiento", performance_.build(), zio::ui::DockSide::Bottom);
+    dock_->addPanel("depurador", "Depurador", debug_.build(), zio::ui::DockSide::Bottom);
+    debug_.setOnShowLine([this](const fs::path& file, std::size_t line) { openScript(file, line, 1); });
     dock_->setFractions(0.2f, 0.24f, 0.26f);
 
     buildStatusBar(page);
@@ -1250,6 +1285,7 @@ void EditorApp::onBeforeTick(float dt)
     files_.refresh(realDt_);
     performance_.refresh(realDt_);
     code_.refresh(realDt_);
+    debug_.refresh();
     narrate();
     output_.refresh();
     flushBuildLines();

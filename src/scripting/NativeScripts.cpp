@@ -352,7 +352,7 @@ void NativeScripts::prepareProject(const fs::path& projectDir)
 }
 
 bool NativeScripts::buildScripts(const fs::path& projectDir, const std::function<void(const std::string&)>& onLine,
-                                 std::string* error, const std::string& hostExecutable, fs::path* outputDll)
+                                 std::string* error, const std::string& hostExecutable, fs::path* outputDll, bool debug)
 {
     const auto fail = [&](const std::string& message) {
         if (error)
@@ -372,7 +372,7 @@ bool NativeScripts::buildScripts(const fs::path& projectDir, const std::function
         return fail(problem);
 
     const bool forHost  = !hostExecutable.empty();
-    const fs::path work = projectDir / ".zio" / (forHost ? "cpp-export" : "cpp");
+    const fs::path work = projectDir / ".zio" / (debug ? "cpp-debug" : forHost ? "cpp-export" : "cpp");
     std::error_code ec;
     fs::create_directories(work / "bin", ec);
     fs::create_directories(work / "obj", ec);
@@ -400,15 +400,17 @@ bool NativeScripts::buildScripts(const fs::path& projectDir, const std::function
         std::ofstream rsp(work / "build.rsp", std::ios::binary | std::ios::trunc);
         if (!rsp)
             return fail("No se pudo escribir build.rsp");
-        rsp << "/nologo\n/std:c++20\n/EHsc\n/MD\n/O2\n/utf-8\n/W3\n/wd4251\n/DZIO_SHARED_LIB\n"
+        rsp << "/nologo\n/std:c++20\n/EHsc\n/MD\n" << (debug ? "/Od\n/Zi\n" : "/O2\n") << "/utf-8\n/W3\n/wd4251\n/DZIO_SHARED_LIB\n"
             << "/I\"" << slashes(sdk / "include") << "\"\n"
             << "/I\"" << slashes(projectDir / "assets" / "scripts") << "\"\n/LD\n";
         for (const fs::path& source : sources)
             rsp << "\"" << slashes(source) << "\"\n";
         rsp << "/Fo\"" << slashes(work / "obj") << "/\"\n"
-            << "/Fe\"" << slashes(work / "bin" / "Scripts.dll") << "\"\n/link\n/nologo\n"
-            << "\"" << slashes(sdk / (libName + ".lib")) << "\"\n"
-            << "/IMPLIB:\"" << slashes(work / "obj" / "Scripts.lib") << "\"\n";
+            << "/Fe\"" << slashes(work / "bin" / "Scripts.dll") << "\"\n" << (debug ? "/Fd\"" + slashes(work / "obj") + "/\"\n" : std::string())
+            << "/link /nologo "
+            << "\"" << slashes(sdk / (libName + ".lib")) << "\" "
+            << "/IMPLIB:\"" << slashes(work / "obj" / "Scripts.lib") << "\"" << (debug ? " /DEBUG /INCREMENTAL:NO" : "") << "\n";
+
     }
 
     const fs::path lib = sdk / (libName + ".lib");
@@ -521,7 +523,7 @@ bool NativeScripts::installToolchain(std::string* error)
 fs::path NativeScripts::scriptsDllPath(const fs::path& projectDir) { return projectDir / ".zio" / "cpp" / "bin" / "Scripts.dll"; }
 void NativeScripts::prepareProject(const fs::path&) {}
 bool NativeScripts::buildScripts(const fs::path&, const std::function<void(const std::string&)>&, std::string* error,
-                                 const std::string&, fs::path*)
+                                 const std::string&, fs::path*, bool)
 {
     if (error)
         *error = "Los scripts de C++ del editor solo estan disponibles en Windows.";

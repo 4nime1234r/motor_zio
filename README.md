@@ -58,6 +58,8 @@ Zio tiene dos lenguajes de scripts, C++ y C#.
 
 **Cualquier editor.** El proyecto incluye la configuración para VS Code, clangd, Visual Studio y Rider (`.clangd`, `.vscode` y `Scripts.csproj`). Proyecto > Abrir proyecto en el editor de código lo abre, y Proyecto > Elegir editor de código te deja usar el programa que prefieras.
 
+**Depurador.** Los puntos de interrupción se ponen con clic en el margen o con F9. **Depurar** (F6) abre el juego en otra ventana y, al parar, muestra la línea, la pila de llamadas y las variables; se avanza con F10, F11 y Shift+F11 y se termina con Shift+F6. Cada sesión depura C++ o C#, según dónde estén los puntos. Para C# hace falta [netcoredbg](https://github.com/Samsung/netcoredbg), que el editor ofrece descargar.
+
 **Herramientas.** C++ usa el compilador de Visual Studio Build Tools y C# usa el SDK de .NET 8 o superior. Si falta alguno, el editor ofrece instalarlo con un clic. Las cabeceras del motor van dentro del propio editor, así que no hay carpetas extra ni CMake.
 
 ## Exportar, importar y jugar

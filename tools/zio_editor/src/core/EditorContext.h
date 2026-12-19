@@ -56,6 +56,7 @@ public:
     EditorContext& operator=(const EditorContext&) = delete;
 
     zio::scene3d::Scene3D& scene() { return scene_; }
+    bool writeSceneCopy(const std::filesystem::path& file, std::string* error) const { return writeSceneFile(file, error); }
     const zio::scene3d::Scene3D& scene() const { return scene_; }
 
     ProjectManager& project() { return project_; }

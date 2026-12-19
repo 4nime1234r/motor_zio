@@ -1,8 +1,23 @@
 #include "EditorApp.h"
+#include "debug/DebugGame.h"
 #include "PlayerApp.h"
+
+#include <windows.h>
+
+#include <shellapi.h>
 
 int main(int argc, char** argv)
 {
+    int wideCount = 0;
+    if (wchar_t** wide = CommandLineToArgvW(GetCommandLineW(), &wideCount))
+    {
+        zio_editor::DebugGameArgs game;
+        const bool debugging = zio_editor::parseDebugGame(wideCount, wide, game);
+        LocalFree(wide);
+        if (debugging)
+            return zio_editor::runDebugGame(game);
+    }
+
     if (const auto launch = zio_player::detectLaunch(argc, argv))
         return zio_player::run(*launch);
 

@@ -14,6 +14,7 @@
 #include "core/GameExport.h"
 #include "ui/Accessibility.h"
 #include "ui/CodePanel.h"
+#include "ui/DebugPanel.h"
 #include "ui/Panels.h"
 #include "ui/ToolButton.h"
 #include "ui/ViewportController.h"
@@ -111,6 +112,7 @@ private:
     OutputPanel output_;
     PerformancePanel performance_;
     CodePanel code_;
+    DebugPanel debug_;
     zio::ui::TabContainer* centerTabs_ = nullptr;
 
     zio::ui::DockSpace* dock_       = nullptr;

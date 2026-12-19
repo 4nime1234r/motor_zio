@@ -2,6 +2,7 @@
 
 #include <functional>
 #include <memory>
+#include <set>
 #include <optional>
 #include <string>
 #include <vector>
@@ -103,6 +104,12 @@ public:
     void setMarkers(std::vector<LineMarker> markers) { markers_ = std::move(markers); }
     const std::vector<LineMarker>& markers() const { return markers_; }
     void goTo(std::size_t line, std::size_t column = 1);
+    void setBreakpoints(std::set<std::size_t> lines) { breakpoints_ = std::move(lines); }
+    const std::set<std::size_t>& breakpoints() const { return breakpoints_; }
+    void toggleBreakpoint(std::size_t line);
+    void setOnBreakpointsChanged(std::function<void()> callback) { onBreakpoints_ = std::move(callback); }
+    void setExecutionLine(std::size_t line) { executionLine_ = line; }
+    std::size_t executionLine() const { return executionLine_; }
     std::size_t caretColumn() const;
     bool caretRect(Rect& out) const override;
     std::string accessibleText() const override;
@@ -161,6 +168,9 @@ private:
     Highlighter highlighter_;
     std::vector<std::vector<TextSpan>> spans_;
     std::vector<LineMarker> markers_;
+    std::set<std::size_t> breakpoints_;
+    std::function<void()> onBreakpoints_;
+    std::size_t executionLine_ = 0;
     std::vector<Snapshot> undo_;
     std::vector<Snapshot> redo_;
     std::size_t typingAt_ = std::string::npos;

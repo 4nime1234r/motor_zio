@@ -90,6 +90,24 @@ int main()
     check(panel.open(file) && visibleEditor(*page) == edit, "no abre dos veces");
     check(!panel.open(fs::current_path() / "no_existe.cpp"), "archivo que no existe");
 
+    int changes = 0;
+    panel.setOnBreakpointsChanged([&changes]() { ++changes; });
+    edit->goTo(2, 1);
+    panel.toggleBreakpointAtCaret();
+    check(panel.breakpoints().size() == 1 && panel.breakpoints().front().line == 2 && changes == 1, "poner punto");
+    edit->goTo(1, 1);
+    zio::ui::KeyEvent enter{};
+    enter.code = zio::events::KeyCode::Enter;
+    edit->onKeyDown(enter);
+    check(panel.breakpoints().size() == 1 && panel.breakpoints().front().line == 3, "el punto sigue a su linea");
+    edit->undo();
+    check(panel.breakpoints().size() == 1 && panel.breakpoints().front().line == 2, "deshacer lo devuelve");
+    panel.setExecutionLine(file, 2);
+    check(edit->executionLine() == 2, "linea en ejecucion");
+    panel.setExecutionLine({}, 0);
+    edit->toggleBreakpoint(2);
+    check(panel.breakpoints().empty() && edit->executionLine() == 0, "quitar punto");
+
     fs::remove(file);
     return failures == 0 ? 0 : 1;
 }

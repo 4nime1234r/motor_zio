@@ -29,7 +29,7 @@ public:
 
     static bool dotnetSdkAvailable();
     static bool buildScripts(const std::filesystem::path& projectDir, const std::function<void(const std::string&)>& onLine,
-                             std::string* error = nullptr);
+                             std::string* error = nullptr, bool debug = false);
     static std::filesystem::path scriptsDllPath(const std::filesystem::path& projectDir);
     static bool installSdk(std::string* error = nullptr);
     static void prepareProject(const std::filesystem::path& projectDir);

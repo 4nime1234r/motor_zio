@@ -50,6 +50,22 @@ if(WIN32)
     add_test(NAME CodePanelTest COMMAND CodePanelTest)
 endif()
 
+if(WIN32 AND TARGET zio_editor)
+    add_executable(DebuggerTest DebuggerTest.cpp
+        ../tools/zio_editor/src/debug/NativeDebugger.cpp
+        ../tools/zio_editor/src/debug/ManagedDebugger.cpp
+        ../tools/zio_editor/src/debug/Netcoredbg.cpp
+        ../tools/zio_editor/src/core/ProjectTemplates.cpp
+        ../tools/zio_editor/src/project/ProjectManager.cpp)
+    target_include_directories(DebuggerTest PRIVATE ../tools/zio_editor/src ../src)
+    target_compile_definitions(DebuggerTest PRIVATE ZIO_EDITOR_EXE=L"$<TARGET_FILE:zio_editor>")
+    target_link_libraries(DebuggerTest PRIVATE zio::engine dbghelp winhttp bcrypt)
+    target_compile_options(DebuggerTest PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
+    add_dependencies(DebuggerTest zio_editor)
+    add_test(NAME DebuggerTest COMMAND DebuggerTest)
+    set_tests_properties(DebuggerTest PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400)
+endif()
+
 add_executable(AssetFilesTest AssetFilesTest.cpp
     ../tools/zio_editor/src/core/AssetFiles.cpp
     ../tools/zio_editor/src/project/ProjectManager.cpp)
