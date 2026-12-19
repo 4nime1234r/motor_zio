@@ -10,6 +10,32 @@ Es un proyecto en desarrollo activo. La versión actual es la **0.5.0**.
 
 Zio es de uso libre, pero no se puede vender: puedes usarlo y modificarlo gratis, dando crédito a su autor, y no puedes venderlo ni cobrar por él. Mira la sección [Licencia](#licencia).
 
+## Capturas
+
+El editor: jerarquía, visor 3D con cielo y luces, inspector y archivos del proyecto.
+
+![El editor: jerarquía, visor 3D con cielo y luces, inspector y archivos del proyecto.](docs/capturas/1-editor.png)
+
+Jugando dentro del editor, con scripts de C++, C# y Lua a la vez.
+
+![Jugando dentro del editor, con scripts de C++, C# y Lua a la vez.](docs/capturas/2-jugando.png)
+
+La pestaña Código.
+
+![La pestaña Código.](docs/capturas/3-codigo.png)
+
+El depurador parado en un punto de un script de Lua, con sus variables.
+
+![El depurador parado en un punto de un script de Lua, con sus variables.](docs/capturas/4-depurador.png)
+
+La pestaña Errores dice qué falla, dónde, y ofrece arreglarlo.
+
+![La pestaña Errores dice qué falla, dónde, y ofrece arreglarlo.](docs/capturas/5-errores.png)
+
+Los objetos que se pueden crear.
+
+![Los objetos que se pueden crear.](docs/capturas/6-objetos.png)
+
 ## Características
 
 **Gráficos 2D**
@@ -38,7 +64,7 @@ Zio es de uso libre, pero no se puede vender: puedes usarlo y modificarlo gratis
 - Scripts de Lua para los nodos, sin instalar nada: basta con el editor (ver [Scripts](#scripts)).
 - Scripts de C++ y de C# para los nodos, con `onStart`, `onUpdate` y `onDestroy` (`OnStart`, `OnUpdate` y `OnDestroy` en C#), que se guardan en la escena. Los de C++ y los de C# se compilan solos desde el editor y se ejecutan también con el botón Jugar (ver [Scripts](#scripts)).
 - Interfaz en español o inglés, alto contraste, tamaño del texto, narrador con la voz de Windows, teclados IME y texto de derecha a izquierda (hebreo y árabe).
-- Audio con clips, volumen y tono, streaming de música larga sin cargarla entera en memoria, sonido posicional en 3D con oyente, mezcla por buses con sub-buses y efectos por bus (reverberación, paso bajo y paso alto en Windows).
+- Audio con clips, volumen y tono, streaming de música larga sin cargarla entera en memoria, sonido posicional en 3D con oyente, mezcla por buses con sub-buses y efectos por bus (reverberación, paso bajo y paso alto).
 - Interfaz que se adapta al DPI de la pantalla (escala por monitor; se puede forzar con la variable de entorno `ZIO_UI_SCALE`).
 - Ventana con pantalla completa, maximizada o normal (`Window::setMode`) y selector de archivos del sistema (`platform::openFileDialog`).
 - Entrada de teclado, ratón y mando.
@@ -230,7 +256,7 @@ La carpeta `projects/` contiene ejemplos completos, entre ellos `Prueba3D`, una 
 ## Limitaciones actuales
 
 - El editor solo funciona en Windows. En Linux los juegos abren ventana y dibujan con Vulkan (X11 y Wayland). El texto usa las fuentes TrueType que haya instaladas, y los scripts compilados desde el editor siguen siendo solo de Windows.
-- No hay cielo ni iluminación por imagen: los metales reflejan solo un degradado ambiental y las luces de la escena.
+- No hay iluminación por imagen: los metales reflejan solo un degradado ambiental y las luces de la escena.
 - Los cambios hechos a los nodos de dentro de un prefab instanciado no se guardan en la escena.
 
 La referencia de las clases públicas está en [docs/API.md](docs/API.md).
