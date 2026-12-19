@@ -1,5 +1,5 @@
 name: Mejorar la documentación
-description: Algo falta, está mal explicado o desactualizado
+description: Falta algo, está mal explicado o está desactualizado
 labels: [documentation]
 body:
   - type: input
@@ -12,6 +12,6 @@ body:
   - type: textarea
     id: que
     attributes:
-      label: Qué hay que cambiar o añadir
+      label: Qué hay que cambiar o agregar
     validations:
       required: true

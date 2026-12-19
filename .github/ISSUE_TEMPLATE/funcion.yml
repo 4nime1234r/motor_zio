@@ -12,7 +12,7 @@ body:
     id: para
     attributes:
       label: Para qué lo necesitas
-      description: Qué problema te resuelve o qué juego quieres hacer con ello.
+      description: Qué problema te resuelve o qué juego quieres hacer con eso.
     validations:
       required: true
   - type: textarea
@@ -24,4 +24,4 @@ body:
     attributes:
       label: Colaborar
       options:
-        - label: Me gustaría programarlo yo (leí CONTRIBUTING.md)
+        - label: Me gustaría programarlo yo (ya leí CONTRIBUTING.md)

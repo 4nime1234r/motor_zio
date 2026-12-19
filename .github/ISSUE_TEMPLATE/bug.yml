@@ -1,4 +1,4 @@
-name: Informar de un error
+name: Reportar un error
 description: Algo no funciona como debería
 labels: [bug]
 body:
@@ -6,13 +6,13 @@ body:
     id: que
     attributes:
       label: Qué pasa
-      description: Cuenta qué esperabas y qué ocurre en realidad.
+      description: Cuéntanos qué esperabas y qué ocurre en realidad.
     validations:
       required: true
   - type: textarea
     id: pasos
     attributes:
-      label: Cómo repetirlo
+      label: Cómo reproducirlo
       description: Los pasos, uno por línea. Si puedes, adjunta una captura o un proyecto pequeño que lo provoque.
       placeholder: |
         1. Abro el editor
