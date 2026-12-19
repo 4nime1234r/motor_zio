@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <memory>
 
+#include "zio/assets/Image.h"
 #include "zio/core/Platform.h"
 #include "zio/render/Types.h"
 
@@ -71,6 +72,7 @@ public:
     void endFrame();
 
     bool readBackPixel(std::uint32_t x, std::uint32_t y, std::uint8_t outRgba[4]);
+    bool readBackImage(assets::Image& out);
 
     void* nativeDevice() const;
     void* nativeContext() const;

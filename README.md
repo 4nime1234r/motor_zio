@@ -211,6 +211,8 @@ La carpeta `projects/` contiene ejemplos completos, entre ellos `Prueba3D`, una 
 - No hay cielo ni iluminación por imagen: los metales reflejan solo un degradado ambiental y las luces de la escena.
 - Los cambios hechos a los nodos de dentro de un prefab instanciado no se guardan en la escena.
 
+La referencia de las clases públicas está en [docs/API.md](docs/API.md).
+
 ## Estructura
 
 ```

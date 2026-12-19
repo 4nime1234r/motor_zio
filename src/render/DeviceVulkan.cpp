@@ -2636,6 +2636,17 @@ bool Device::readBackPixel(std::uint32_t x, std::uint32_t y, std::uint8_t outRgb
 {
     if (!impl_->frameValid || x >= impl_->width || y >= impl_->height)
         return false;
+    assets::Image image;
+    if (!readBackImage(image))
+        return false;
+    std::memcpy(outRgba, &image.pixelsRgba8[(static_cast<std::size_t>(y) * image.width + x) * 4], 4);
+    return true;
+}
+
+bool Device::readBackImage(assets::Image& out)
+{
+    if (!impl_->frameValid)
+        return false;
 
     vkCmdEndRenderPass(impl_->cmd);
     vkEndCommandBuffer(impl_->cmd);
@@ -2695,14 +2706,13 @@ bool Device::readBackPixel(std::uint32_t x, std::uint32_t y, std::uint8_t outRgb
 
         void* mapped = nullptr;
         vkMapMemory(impl_->device, stagingMemory, 0, bufSize, 0, &mapped);
-        const auto* row =
-            static_cast<const std::uint8_t*>(mapped) + static_cast<std::size_t>(y) * impl_->width * 4;
-        outRgba[0] = row[x * 4 + 0];
-        outRgba[1] = row[x * 4 + 1];
-        outRgba[2] = row[x * 4 + 2];
-        outRgba[3] = row[x * 4 + 3];
+        const auto* bytes = static_cast<const std::uint8_t*>(mapped);
+        out.width  = impl_->width;
+        out.height = impl_->height;
+        out.pixelsRgba8.assign(bytes, bytes + bufSize);
         if (impl_->swapchainFormat == VK_FORMAT_B8G8R8A8_UNORM)
-            std::swap(outRgba[0], outRgba[2]);
+            for (std::size_t p = 0; p < out.pixelsRgba8.size(); p += 4)
+                std::swap(out.pixelsRgba8[p], out.pixelsRgba8[p + 2]);
         vkUnmapMemory(impl_->device, stagingMemory);
 
         vkDestroyBuffer(impl_->device, stagingBuffer, nullptr);

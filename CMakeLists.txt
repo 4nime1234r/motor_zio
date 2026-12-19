@@ -34,6 +34,7 @@ if(NOT Vulkan_GLSLC_EXECUTABLE)
 endif()
 
 add_library(engine STATIC
+    src/assets/Compare.cpp
     src/assets/Image.cpp
     src/assets/Png.cpp
     src/audio/AudioManager.cpp
