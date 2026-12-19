@@ -32,8 +32,15 @@ public:
     void stop();
 
 private:
-    void prepare(bool managed);
-    void launch(bool managed);
+    enum class Target
+    {
+        Native,
+        Managed,
+        Lua
+    };
+
+    void prepare(Target target);
+    void launch(Target target);
     void offerDebugger();
     void handle(const DebugEvent& event);
     void showStack(const std::vector<DebugFrame>& frames, const std::vector<DebugVariable>& variables);

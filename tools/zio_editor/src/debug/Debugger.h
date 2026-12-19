@@ -95,5 +95,6 @@ private:
 
 std::unique_ptr<Debugger> createNativeDebugger();
 std::unique_ptr<Debugger> createManagedDebugger();
+std::unique_ptr<Debugger> createLuaDebugger();
 
 }

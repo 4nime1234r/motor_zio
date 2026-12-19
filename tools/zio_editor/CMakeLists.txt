@@ -31,6 +31,8 @@ add_executable(zio_editor
     src/core/ScriptErrors.cpp
     src/ui/ErrorsPanel.cpp
     src/debug/DebugGame.cpp
+    src/debug/LuaDebugger.cpp
+    src/debug/LuaHook.cpp
     src/ui/DebugPanel.cpp
     src/debug/ManagedDebugger.cpp
     src/debug/NativeDebugger.cpp

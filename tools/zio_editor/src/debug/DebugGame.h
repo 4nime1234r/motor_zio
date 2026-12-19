@@ -11,6 +11,7 @@ struct DebugGameArgs
     std::filesystem::path projectRoot;
     std::filesystem::path scene;
     bool managed = false;
+    bool lua     = false;
     std::wstring readyEvent;
 };
 

@@ -11,6 +11,7 @@
 #include "zio/jobs/JobSystem.h"
 #include "zio/scripting/DotNet.h"
 #include "zio/scripting/Language.h"
+#include "zio/scripting/Lua.h"
 #include "zio/scripting/NativeScripts.h"
 #include "zio/ui/Translate.h"
 
@@ -124,24 +125,31 @@ void DebugPanel::start()
     const fs::path root = context.project().rootDir();
     const bool native   = usesLanguage(root, "cpp");
     const bool managed  = usesLanguage(root, "csharp");
-    if (!native && !managed)
+    const bool lua      = usesLanguage(root, "lua");
+    if (!native && !managed && !lua)
     {
-        services_.log("El depurador funciona con scripts de C++ y de C#; los de Lua todavía no se pueden depurar.", true);
+        services_.log("El proyecto no tiene scripts que depurar.", true);
         return;
     }
     const std::vector<Breakpoint> points = code_.breakpoints();
-    const bool nativePoints              = hasBreakpoint(points, {".cpp", ".cc", ".h", ".hpp"});
-    const bool managedPoints             = hasBreakpoint(points, {".cs"});
-    const bool useManaged                = managed && (managedPoints || !native);
-    if (useManaged && nativePoints)
-        services_.log("Cada sesión depura un solo lenguaje: los puntos de C++ no se usarán en esta.", true);
+    const bool nativePoints              = native && hasBreakpoint(points, {".cpp", ".cc", ".h", ".hpp"});
+    const bool managedPoints             = managed && hasBreakpoint(points, {".cs"});
+    const bool luaPoints                 = lua && hasBreakpoint(points, {".lua"});
+    const Target target                  = managedPoints ? Target::Managed
+                                           : nativePoints ? Target::Native
+                                           : luaPoints    ? Target::Lua
+                                           : native       ? Target::Native
+                                           : managed      ? Target::Managed
+                                                          : Target::Lua;
+    if (nativePoints + managedPoints + luaPoints > 1)
+        services_.log("Cada sesión depura un solo lenguaje: los puntos de los demás no se usarán en esta.", true);
 
-    if (useManaged && !fs::exists(netcoredbgPath()))
+    if (target == Target::Managed && !fs::exists(netcoredbgPath()))
     {
         offerDebugger();
         return;
     }
-    prepare(useManaged);
+    prepare(target);
 }
 
 void DebugPanel::offerDebugger()
@@ -179,7 +187,7 @@ void DebugPanel::offerDebugger()
     services_.ui().openPopup(std::move(dialog));
 }
 
-void DebugPanel::prepare(bool managed)
+void DebugPanel::prepare(Target target)
 {
     EditorContext& context = services_.context();
     const fs::path root    = context.project().rootDir();
@@ -199,6 +207,7 @@ void DebugPanel::prepare(bool managed)
         fs::remove(zio::scripting::NativeScripts::debugDllPath(root), ec);
     if (!sharp)
         fs::remove(root / ".zio" / "csharp-debug" / "Scripts.dll", ec);
+    const bool lua = usesLanguage(root, "lua");
     for (const char* id : {"cpp", "csharp"})
     {
         if (!usesLanguage(root, id))
@@ -218,7 +227,7 @@ void DebugPanel::prepare(bool managed)
     updateButtons();
     status_->setText("Compilando para depurar...");
     zio::jobs::JobSystem::instance().enqueue(
-        [this, root, native, sharp]() {
+        [this, root, native, sharp, lua]() {
             const auto line = [this](const std::string& text) {
                 if (text.find(" error ") == std::string::npos)
                     return;
@@ -226,9 +235,10 @@ void DebugPanel::prepare(bool managed)
                 buildLines_.push_back(text);
             };
             buildOk_ = (!native || zio::scripting::NativeScripts::buildScripts(root, line, &buildError_, {}, nullptr, true)) &&
-                       (!sharp || zio::scripting::DotNetRuntime::buildScripts(root, line, &buildError_, true));
+                       (!sharp || zio::scripting::DotNetRuntime::buildScripts(root, line, &buildError_, true)) &&
+                       (!lua || zio::scripting::LuaRuntime::buildScripts(root, line, &buildError_));
         },
-        [this, managed]() {
+        [this, target]() {
             preparing_ = false;
             refresh();
             if (cancelled_ || !buildOk_)
@@ -239,11 +249,11 @@ void DebugPanel::prepare(bool managed)
                 updateButtons();
                 return;
             }
-            launch(managed);
+            launch(target);
         });
 }
 
-void DebugPanel::launch(bool managed)
+void DebugPanel::launch(Target target)
 {
     DebugLaunch setup;
     setup.executable  = editorExecutable();
@@ -251,7 +261,9 @@ void DebugPanel::launch(bool managed)
     setup.scene       = sceneCopy_;
     setup.netcoredbg  = netcoredbgPath();
     setup.breakpoints = code_.breakpoints();
-    debugger_         = managed ? createManagedDebugger() : createNativeDebugger();
+    debugger_         = target == Target::Managed ? createManagedDebugger()
+                        : target == Target::Lua   ? createLuaDebugger()
+                                                  : createNativeDebugger();
     code_.setOnBreakpointsChanged([this]() {
         if (debugger_)
             debugger_->setBreakpoints(code_.breakpoints());
@@ -263,8 +275,9 @@ void DebugPanel::launch(bool managed)
         finish();
         return;
     }
-    status_->setText(managed ? "Depurando C#" : "Depurando C++");
-    services_.log(managed ? "Depurando los scripts de C#." : "Depurando los scripts de C++.");
+    const std::string name = target == Target::Managed ? "C#" : target == Target::Lua ? "Lua" : "C++";
+    status_->setText("Depurando " + name);
+    services_.log("Depurando los scripts de " + name + ".");
     updateButtons();
 }
 

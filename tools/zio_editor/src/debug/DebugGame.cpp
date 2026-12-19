@@ -1,4 +1,5 @@
 #include "debug/DebugGame.h"
+#include "debug/LuaHook.h"
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -54,6 +55,8 @@ protected:
             if (!runtime.start(args_.projectRoot, &error) || !runtime.loadScripts(managed, &error))
                 say("[error] " + error);
         }
+        if (args_.lua)
+            startLuaHook();
         const fs::path lua = zio::scripting::LuaRuntime::bundlePath(args_.projectRoot);
         if (fs::exists(lua, ec) && !zio::scripting::LuaRuntime::instance().loadScripts(lua, &error))
             say("[error] " + error);
@@ -110,6 +113,7 @@ bool parseDebugGame(int argc, wchar_t** argv, DebugGameArgs& args)
     args.projectRoot = argv[2];
     args.scene       = argv[3];
     args.managed     = std::wstring(argv[4]) == L"cs";
+    args.lua         = std::wstring(argv[4]) == L"lua";
     if (argc > 5)
         args.readyEvent = argv[5];
     return true;

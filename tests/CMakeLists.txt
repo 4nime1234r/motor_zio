@@ -53,6 +53,7 @@ endif()
 if(WIN32 AND TARGET zio_editor)
     add_executable(DebuggerTest DebuggerTest.cpp
         ../tools/zio_editor/src/debug/NativeDebugger.cpp
+        ../tools/zio_editor/src/debug/LuaDebugger.cpp
         ../tools/zio_editor/src/debug/ManagedDebugger.cpp
         ../tools/zio_editor/src/debug/Netcoredbg.cpp
         ../tools/zio_editor/src/core/ProjectTemplates.cpp

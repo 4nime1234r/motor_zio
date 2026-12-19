@@ -12,6 +12,7 @@
 #include "debug/Netcoredbg.h"
 #include "project/ProjectManager.h"
 #include "zio/scripting/DotNet.h"
+#include "zio/scripting/Lua.h"
 #include "zio/scripting/NativeScripts.h"
 
 namespace fs = std::filesystem;
@@ -160,6 +161,26 @@ ZIO_SCRIPT(Girar)
         return 77;
     }
 
+    const fs::path lua = scripts / "Girar.lua";
+    std::ofstream(lua, std::ios::binary | std::ios::trunc) << R"(local Girar = {}
+
+local function mitad(valor)
+    return valor * 0.5
+end
+
+function Girar:onStart()
+    self.vueltas = 7
+end
+
+function Girar:onUpdate(dt)
+    local doble = dt * 2
+    local resto = mitad(doble)
+    self.vueltas = self.vueltas + (resto > 100 and 1 or 0)
+end
+
+return Girar
+)";
+
     DebugLaunch launch;
     launch.executable  = ZIO_EDITOR_EXE;
     launch.projectRoot = project.rootDir();
@@ -210,6 +231,51 @@ public class Girar : Script
             auto debugger      = createManagedDebugger();
             exercise(*debugger, launch, "C#", 14);
         }
+    }
+
+    std::error_code gone;
+    fs::remove(zio::scripting::NativeScripts::debugDllPath(project.rootDir()), gone);
+    fs::remove(project.rootDir() / ".zio" / "csharp-debug" / "Scripts.dll", gone);
+    if (!zio::scripting::LuaRuntime::buildScripts(project.rootDir(), print, &problem))
+        check(false, "Lua: compilar " + problem);
+    else
+    {
+        launch.breakpoints = {{lua, 12}};
+        auto debugger      = createLuaDebugger();
+        exercise(*debugger, launch, "Lua", 12);
+    }
+
+    fs::remove(lua, gone);
+    fs::remove(zio::scripting::LuaRuntime::bundlePath(project.rootDir()), gone);
+    for (const auto& [body, expected] : {std::pair<const char*, const char*>{"int* nada = nullptr;\n        *nada = 1;", "Girar.cpp(8): error CPP en onUpdate de Girar: acceso a memoria"},
+                                         {"int uno = 1;\n        if (uno) throw std::runtime_error(\"boom\");", "Girar.cpp(8): error CPP en onUpdate de Girar: excepcion: boom"}})
+    {
+        std::ofstream(cpp, std::ios::binary | std::ios::trunc)
+            << "#include <stdexcept>\n#include \"zio/scripting/Script.h\"\n\nclass Girar : public zio::scripting::Script\n{\n    void onUpdate(float) override {\n        "
+            << body << "\n    }\n};\n\nZIO_SCRIPT(Girar)\n";
+        if (!zio::scripting::NativeScripts::buildScripts(project.rootDir(), print, &problem, "zio_editor.exe", nullptr, true))
+        {
+            check(false, "C++ que falla: compilar " + problem);
+            continue;
+        }
+        launch.breakpoints.clear();
+        auto debugger = createNativeDebugger();
+        check(debugger->start(launch, &problem), "C++ que falla: iniciar " + problem);
+        bool reported = false;
+        for (int i = 0; i < 400 && !reported; ++i)
+        {
+            for (const DebugEvent& event : debugger->poll())
+            {
+                if (event.kind == DebugEvent::Kind::Output)
+                    std::cout << "        " << event.text << std::endl;
+                reported = reported || event.text.find(expected) != std::string::npos;
+                if (event.kind == DebugEvent::Kind::Stopped)
+                    debugger->command(DebugCommand::Continue);
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(25));
+        }
+        check(reported, std::string("un script de C++ que falla se registra con archivo y linea: ") + expected);
+        debugger->stop();
     }
 
     return failures == 0 ? 0 : 1;
