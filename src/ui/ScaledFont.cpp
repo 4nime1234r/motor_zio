@@ -20,14 +20,13 @@ public:
 
     bool glyph(char32_t codepoint, Glyph& out) override
     {
-        if (!inner_->glyph(codepoint, out))
-            return false;
+        const bool visible = inner_->glyph(codepoint, out);
         out.width /= scale_;
         out.height /= scale_;
         out.offsetX /= scale_;
         out.offsetY /= scale_;
         out.advance /= scale_;
-        return true;
+        return visible;
     }
 
     render::TextureHandle atlasTexture() override { return inner_->atlasTexture(); }
