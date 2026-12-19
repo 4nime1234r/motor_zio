@@ -44,6 +44,7 @@ add_library(engine STATIC
     src/events/EventBus.cpp
     src/input/InputManager.cpp
     src/jobs/JobSystem.cpp
+    src/net/Network.cpp
     src/physics/Collision.cpp
     src/physics/World.cpp
     src/physics3d/Collision3D.cpp
@@ -148,6 +149,10 @@ if(NOT WIN32)
     target_link_libraries(engine PUBLIC $<BUILD_INTERFACE:glfw> $<INSTALL_INTERFACE:-lglfw> ${CMAKE_DL_LIBS})
 endif()
 
+
+if(WIN32)
+    target_link_libraries(engine PUBLIC ws2_32)
+endif()
 
 find_package(Threads REQUIRED)
 target_link_libraries(engine PUBLIC Threads::Threads)

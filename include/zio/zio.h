@@ -10,6 +10,7 @@
 #include "zio/events/EventBus.h"
 #include "zio/input/InputManager.h"
 #include "zio/jobs/JobSystem.h"
+#include "zio/net/Network.h"
 #include "zio/math/Mat3.h"
 #include "zio/math/Mat4.h"
 #include "zio/math/Quaternion.h"

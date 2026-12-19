@@ -41,6 +41,7 @@ Zio es de uso libre, pero no se puede vender: puedes usarlo y modificarlo gratis
 - Ventana con pantalla completa, maximizada o normal (`Window::setMode`) y selector de archivos del sistema (`platform::openFileDialog`).
 - Entrada de teclado, ratón y mando.
 - Librería de interfaz propia (`zio::ui`): widgets en árbol con contenedores de diseño (cajas, paneles, desplazamiento, divisores y pestañas), botones, casillas, listas desplegables, campos de texto con selección y portapapeles, árbol con selección múltiple, barra de menús con submenús y menús contextuales, tooltips, campos numéricos arrastrables, selector de color, texto de varias líneas, rejilla de iconos, iconos con tinte, diálogos, widget de visor para incrustar el 3D, fuente en negrita y área acoplable con paneles a izquierda, derecha o abajo. Tiene un tema con la paleta de Zio y usa las fuentes del sistema. Funciona en juegos y es la base del editor.
+- Red: cliente y servidor por TCP con mensajes (`zio::net::Connection`), sin cifrado.
 - Sistema de tareas en segundo plano con aviso al hilo principal.
 - Pila de escenas, bus de eventos, preferencias en disco y matemáticas (vectores, matrices y cuaterniones).
 
