@@ -1,5 +1,6 @@
 #include "zio/scripting/NativeScripts.h"
 
+#include <chrono>
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
@@ -427,20 +428,34 @@ bool NativeScripts::buildScripts(const fs::path& projectDir, const std::function
         fs::remove(sdk / (libName + ".lib"), ec);
     }
 
+    std::string symbols;
+    if (!forHost && !debug)
+    {
+        for (const auto& old : fs::directory_iterator(work / "bin", ec))
+        {
+            std::error_code removed;
+            if (old.path().extension() == ".pdb")
+                fs::remove(old.path(), removed);
+        }
+        const auto stamp = std::chrono::system_clock::now().time_since_epoch().count();
+        symbols = " /DEBUG /INCREMENTAL:NO /OPT:REF /PDB:\"" +
+                  slashes(work / "bin" / ("Scripts_" + std::to_string(stamp) + ".pdb")) + "\"";
+    }
+
     {
         std::ofstream rsp(work / "build.rsp", std::ios::binary | std::ios::trunc);
         if (!rsp)
             return fail("No se pudo escribir build.rsp");
-        rsp << "/nologo\n/std:c++20\n/EHsc\n" << kRuntime << (debug ? "/Od\n/Zi\n" : "/O2\n") << "/utf-8\n/W3\n/wd4251\n/DZIO_SHARED_LIB\n"
+        rsp << "/nologo\n/std:c++20\n/EHsc\n" << kRuntime << (debug ? "/Od\n/Zi\n" : forHost ? "/O2\n" : "/O2\n/Ob0\n/Zi\n") << "/utf-8\n/W3\n/wd4251\n/DZIO_SHARED_LIB\n"
             << "/I\"" << slashes(sdk / "include") << "\"\n"
             << "/I\"" << slashes(projectDir / "assets" / "scripts") << "\"\n/LD\n";
         for (const fs::path& source : sources)
             rsp << "\"" << slashes(source) << "\"\n";
         rsp << "/Fo\"" << slashes(work / "obj") << "/\"\n"
-            << "/Fe\"" << slashes(work / "bin" / "Scripts.dll") << "\"\n" << (debug ? "/Fd\"" + slashes(work / "obj") + "/\"\n" : std::string())
+            << "/Fe\"" << slashes(work / "bin" / "Scripts.dll") << "\"\n" << (debug || !forHost ? "/Fd\"" + slashes(work / "obj") + "/\"\n" : std::string())
             << "/link /nologo "
             << "\"" << slashes(sdk / (libName + ".lib")) << "\" "
-            << "/IMPLIB:\"" << slashes(work / "obj" / "Scripts.lib") << "\"" << (debug ? " /DEBUG /INCREMENTAL:NO" : "") << "\n";
+            << "/IMPLIB:\"" << slashes(work / "obj" / "Scripts.lib") << "\"" << (debug ? std::string(" /DEBUG /INCREMENTAL:NO") : symbols) << "\n";
 
     }
 

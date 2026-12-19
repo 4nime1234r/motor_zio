@@ -75,6 +75,7 @@ public:
         std::string name;
         std::unique_ptr<scripting::Script> instance;
         bool started = false;
+        bool failed = false;
         unsigned tried = 0;
     };
 

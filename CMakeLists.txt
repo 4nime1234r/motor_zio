@@ -66,6 +66,7 @@ add_library(engine STATIC
     src/scripting/Script.cpp
     src/scripting/Host.cpp
     src/scripting/Lua.cpp
+    src/scripting/Guard.cpp
     src/scripting/DotNet.cpp
     src/scripting/NativeScripts.cpp
     src/pack/Package.cpp
@@ -120,6 +121,9 @@ target_include_directories(engine PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAK
 file(GLOB ZIO_LUA_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/third_party/lua/*.c)
 set_source_files_properties(${ZIO_LUA_SOURCES} PROPERTIES LANGUAGE CXX)
 target_sources(engine PRIVATE ${ZIO_LUA_SOURCES})
+if(WIN32)
+    target_link_libraries(engine PUBLIC dbghelp)
+endif()
 target_include_directories(engine PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/lua)
 
 if(WIN32 AND MSVC)

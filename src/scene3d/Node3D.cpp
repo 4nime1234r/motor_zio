@@ -1,3 +1,4 @@
+#include "scripting/Guard.h"
 #include "zio/scene3d/Node3D.h"
 
 #include <algorithm>
@@ -68,8 +69,9 @@ void Node3D::releaseScripts()
     for (ScriptSlot& slot : scripts_)
     {
         if (slot.instance && slot.started)
-            slot.instance->onDestroy();
+            scripting::runGuarded(*slot.instance, scripting::ScriptPhase::Destroy, 0.f, slot.name);
         slot.instance.reset();
+        slot.failed = false;
         slot.started = false;
         slot.tried   = 0;
     }
@@ -89,16 +91,25 @@ void Node3D::runScripts(float dt)
                 scripts_[i].instance->node_ = this;
         }
         scripting::Script* script = scripts_[i].instance.get();
-        if (!script)
+        if (!script || scripts_[i].failed)
             continue;
         if (!scripts_[i].started)
         {
             scripts_[i].started = true;
-            script->onStart();
+            const std::string name = scripts_[i].name;
+            const bool ok = scripting::runGuarded(*script, scripting::ScriptPhase::Start, 0.f, name);
             if (i >= scripts_.size() || scripts_[i].instance.get() != script)
                 continue;
+            if (!ok)
+            {
+                scripts_[i].failed = true;
+                continue;
+            }
         }
-        script->onUpdate(dt);
+        const std::string name = scripts_[i].name;
+        if (!scripting::runGuarded(*script, scripting::ScriptPhase::Update, dt, name) && i < scripts_.size() &&
+            scripts_[i].instance.get() == script)
+            scripts_[i].failed = true;
     }
 }
 
