@@ -1519,6 +1519,7 @@ class Node3D
         std::string name;
         std::unique_ptr<scripting::Script> instance;
         bool started = false;
+        bool failed = false;
         unsigned tried = 0;
     };
     bool addScript(const std::string& name);
@@ -3387,8 +3388,23 @@ class Languages
 ### `zio/scripting/Lua.h`
 
 ```cpp
+struct LuaFrame
+{
+    std::string function;
+    std::filesystem::path file;
+    std::size_t line = 0;
+};
+struct LuaVariable
+{
+    std::string name;
+    std::string value;
+    int depth = 0;
+};
+using LuaInspect  = std::function<void(std::vector<LuaFrame>&, std::vector<LuaVariable>&)>;
+using LuaLineHook = std::function<void(const std::filesystem::path& file, std::size_t line, int depth, const LuaInspect& inspect)>;
 class LuaRuntime
 {
+    void setLineHook(LuaLineHook hook);
     static LuaRuntime& instance();
     static std::filesystem::path bundlePath(const std::filesystem::path& projectDir);
     static bool buildScripts(const std::filesystem::path& projectDir, const std::function<void(const std::string&)>& onLine,

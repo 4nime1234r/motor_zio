@@ -59,11 +59,11 @@ Zio tiene tres lenguajes de scripts: C++, C# y Lua.
 
 **Cualquier editor.** El proyecto incluye la configuración para VS Code, clangd, Visual Studio y Rider (`.clangd`, `.vscode` y `Scripts.csproj`). Proyecto > Abrir proyecto en el editor de código lo abre, y Proyecto > Elegir editor de código te deja usar el programa que prefieras.
 
-**Depurador.** Los puntos de interrupción se ponen con clic en el margen o con F9. **Depurar** (F6) abre el juego en otra ventana y, al parar, muestra la línea, la pila de llamadas y las variables; se avanza con F10, F11 y Shift+F11 y se termina con Shift+F6. Cada sesión depura C++ o C#, según dónde estén los puntos. Para C# hace falta [netcoredbg](https://github.com/Samsung/netcoredbg), que el editor ofrece descargar.
+**Depurador.** Los puntos de interrupción se ponen con clic en el margen o con F9. **Depurar** (F6) abre el juego en otra ventana y, al parar, muestra la línea, la pila de llamadas y las variables; se avanza con F10, F11 y Shift+F11 y se termina con Shift+F6. Cada sesión depura C++, C# o Lua, según dónde estén los puntos. Para C# hace falta [netcoredbg](https://github.com/Samsung/netcoredbg), que el editor ofrece descargar.
 
 **Editor externo.** **Proyecto > Elegir editor de código...** detecta los editores instalados y acepta cualquier otro programa o comando; con `{archivo}`, `{linea}` y `{carpeta}` se abre en el sitio exacto.
 
-**Lua.** Cada archivo `.lua` de `assets/scripts` es un script y termina devolviendo su tabla. Tiene `onStart`, `onUpdate(dt)` y `onDestroy`; `self.node` es el nodo (`position`, `setPosition`, `move`, `rotate`, `scale`, `create`, `find`, `destroy`, `setColor`, `setMesh`...) y hay `input`, `log`, `scene`, `audio` y `physics`. No tiene acceso a archivos ni a comandos del sistema.
+**Lua.** Cada archivo `.lua` de `assets/scripts` es un script y termina devolviendo su tabla. Tiene `onStart`, `onUpdate(dt)` y `onDestroy`; `self.node` es el nodo (`position`, `setPosition`, `move`, `rotate`, `scale`, `create`, `find`, `destroy`, `setColor`, `setMesh`...) y hay `input`, `log`, `scene`, `audio` (con canales y efectos) y `physics` (con articulaciones y disparadores). Están todas las bibliotecas de Lua, incluidas `io`, `os` y `require`, así que un script puede leer, borrar y ejecutar cosas en el equipo, igual que uno de C++ o C#: abre solo proyectos y juegos en los que confíes. Lo único anulado es `os.exit`, que cerraría el editor. El depurador también funciona con Lua.
 
 ```lua
 local Girar = {}
@@ -75,7 +75,7 @@ end
 return Girar
 ```
 
-**Errores.** La pestaña **Errores** dice qué pasa, en qué archivo y línea y si salió al compilar o al ejecutar, con **Ir al error** y, cuando se sabe cómo, **Arreglar**: punto y coma, llave, paréntesis, `end` o `then` que faltan, nombres mal escritos y `using` o `#include` olvidados. En C++ solo se recogen los errores de compilación; para los fallos al ejecutar está el depurador.
+**Errores.** La pestaña **Errores** dice qué pasa, en qué archivo y línea y si salió al compilar o al ejecutar, con **Ir al error** y, cuando se sabe cómo, **Arreglar**: punto y coma, llaves, paréntesis, comillas, `end` o `then` que faltan o sobran, nombres mal escritos, `using` o `#include` olvidados, operadores de otro lenguaje en Lua y decimales sin `f` en C#. Un script de C++ que falla al ejecutarse (puntero vacío, división entre cero o excepción) se desactiva y aparece con su línea sin cerrar el editor.
 
 **Herramientas.** C++ usa el compilador de Visual Studio Build Tools y C# usa el SDK de .NET 8 o superior. Si falta alguno, el editor ofrece instalarlo con un clic. Las cabeceras del motor van dentro del propio editor, así que no hay carpetas extra ni CMake.
 

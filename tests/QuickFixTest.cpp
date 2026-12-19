@@ -75,6 +75,8 @@ std::vector<Case> cppCases()
         {"variable mal escrita", head + script("        giro += dt;\n        gird += dt;\n")},
         {"metodo mal escrito", head + script("        node().setPositon({giro, 0.f, 0.f});\n")},
         {"falta include", "#include \"zio/scene3d/Node3D.h\"\n\n" + script("        giro += dt;\n")},
+        {"falta include de la biblioteca", head + script("        std::vector<float> v{dt};\n        giro += v[0];\n")},
+        {"faltan comillas", head + script("        const char* a = \"hola;\n        giro += dt + a[0];\n")},
         {"falta llave", head + "class Girar : public zio::scripting::Script\n{\npublic:\n    void onUpdate(float dt) override\n    {\n    }\n"},
     };
 }
@@ -92,6 +94,10 @@ std::vector<Case> sharpCases()
         {"falta using", "public class Girar : Script\n{\n}\n"},
         {"falta llave", "using Zio;\n\npublic class Girar : Script\n{\n    public override void OnStart()\n    {\n    }\n"},
         {"falta parentesis", script("        Log.Info(\"a\";\n")},
+        {"faltan comillas", script("        Log.Info(\"a);\n")},
+        {"decimal sin f", script("        giro = 1.5;\n")},
+        {"falta using de listas", "using Zio;\n\npublic class Girar : Script\n{\n    List<int> datos;\n}\n"},
+        {"sobra llave", "using Zio;\n\npublic class Girar : Script\n{\n}\n}\n"},
     };
 }
 
@@ -103,6 +109,9 @@ std::vector<Case> luaCases()
         {"falta end de un if", head + "function Girar:onUpdate(dt)\n    if dt > 0 then\n        self.a = dt\nend\n\nreturn Girar\n"},
         {"falta parentesis", head + "function Girar:onUpdate(dt)\n    print(\"a\", dt\nend\n\nreturn Girar\n"},
         {"falta then", head + "function Girar:onUpdate(dt)\n    if dt > 0\n        self.a = dt\n    end\nend\n\nreturn Girar\n"},
+        {"distinto de otro lenguaje", head + "function Girar:onUpdate(dt)\n    if dt != 0 then\n    end\nend\n\nreturn Girar\n"},
+        {"sobra end", head + "function Girar:onUpdate(dt)\nend\nend\n\nreturn Girar\n"},
+        {"faltan comillas", head + "function Girar:onUpdate(dt)\n    print(\"a)\nend\n\nreturn Girar\n"},
         {"igual en lugar de comparar", head + "function Girar:onUpdate(dt)\n    if dt = 0 then\n    end\nend\n\nreturn Girar\n"},
     };
 }

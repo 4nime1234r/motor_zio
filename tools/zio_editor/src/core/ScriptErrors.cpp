@@ -288,15 +288,57 @@ std::optional<QuickFix> fixName(const zio::ui::Diagnostic& diagnostic, const std
     return QuickFix{"Cambiar '" + wrong + "' por '" + best + "'", lines.join()};
 }
 
+struct Known
+{
+    const char* name;
+    const char* line;
+};
+
+std::string standardImport(const std::string& name, Kind kind)
+{
+    static const Known cpp[] = {
+        {"vector", "#include <vector>"},     {"string", "#include <string>"},       {"map", "#include <map>"},
+        {"set", "#include <set>"},           {"array", "#include <array>"},         {"deque", "#include <deque>"},
+        {"unordered_map", "#include <unordered_map>"},  {"unique_ptr", "#include <memory>"},
+        {"shared_ptr", "#include <memory>"}, {"make_unique", "#include <memory>"},  {"make_shared", "#include <memory>"},
+        {"function", "#include <functional>"},          {"optional", "#include <optional>"},
+        {"sort", "#include <algorithm>"},    {"find_if", "#include <algorithm>"},   {"clamp", "#include <algorithm>"},
+        {"sin", "#include <cmath>"},         {"cos", "#include <cmath>"},           {"sqrt", "#include <cmath>"},
+        {"atan2", "#include <cmath>"},       {"rand", "#include <cstdlib>"},        {"printf", "#include <cstdio>"},
+        {"InputManager", "#include \"zio/input/InputManager.h\""},
+        {"World3D", "#include \"zio/physics3d/World3D.h\""},
+        {"AudioManager", "#include \"zio/audio/AudioManager.h\""}};
+    static const Known csharp[] = {
+        {"List", "using System.Collections.Generic;"},       {"Dictionary", "using System.Collections.Generic;"},
+        {"HashSet", "using System.Collections.Generic;"},    {"Queue", "using System.Collections.Generic;"},
+        {"Stack", "using System.Collections.Generic;"},      {"IEnumerator", "using System.Collections;"},
+        {"Random", "using System;"},                         {"Exception", "using System;"},
+        {"Action", "using System;"},                         {"Func", "using System;"},
+        {"File", "using System.IO;"},                        {"Path", "using System.IO;"},
+        {"StringBuilder", "using System.Text;"},             {"Task", "using System.Threading.Tasks;"}};
+    if (kind == Kind::Cpp)
+        for (const Known& known : cpp)
+            if (name == known.name)
+                return known.line;
+    if (kind == Kind::CSharp)
+        for (const Known& known : csharp)
+            if (name == known.name)
+                return known.line;
+    return {};
+}
+
 std::optional<QuickFix> fixImport(const zio::ui::Diagnostic& diagnostic, const std::string& source, Lines lines, Kind kind)
 {
     const std::string code = codeOf(diagnostic.message);
     const std::vector<std::string> words = quotedWords(diagnostic.message);
     if (words.empty())
         return std::nullopt;
-    const std::string name = shortName(words.front());
-    std::string wanted;
-    if (kind == Kind::CSharp && (code == "CS0246" || code == "CS0103"))
+    std::string name = shortName(words.front());
+    name             = name.substr(0, name.find('<'));
+    std::string wanted = code == "C2065" || code == "C3861" || code == "C2039" || code == "CS0246" || code == "CS0103"
+                             ? standardImport(name, kind)
+                             : std::string();
+    if (wanted.empty() && kind == Kind::CSharp && (code == "CS0246" || code == "CS0103"))
     {
         static const std::set<std::string> zio = {"Script", "Node",  "Log",   "Input", "Key",   "Physics",
                                                   "Body",   "Audio", "Sound", "Scenes", "Bus",  "MouseButton"};
@@ -308,7 +350,7 @@ std::optional<QuickFix> fixImport(const zio::ui::Diagnostic& diagnostic, const s
         else if (name == "Math" || name == "MathF" || name == "Console")
             wanted = "using System;";
     }
-    else if (kind == Kind::Cpp && (code == "C2504" || code == "C2065" || code == "C2027" || code == "C2061" || code == "C3646"))
+    else if (wanted.empty() && kind == Kind::Cpp && (code == "C2504" || code == "C2065" || code == "C2027" || code == "C2061" || code == "C3646"))
     {
         if (name == "Script")
             wanted = "#include \"zio/scripting/Script.h\"";
@@ -341,6 +383,148 @@ std::optional<QuickFix> fixClosing(const zio::ui::Diagnostic& diagnostic, Lines 
         return QuickFix{"Añadir ')' en la línea " + std::to_string(diagnostic.line), lines.join()};
     }
     return std::nullopt;
+}
+
+std::optional<QuickFix> fixQuote(const zio::ui::Diagnostic& diagnostic, Lines lines, Kind kind)
+{
+    const std::string code = codeOf(diagnostic.message);
+    if (code != "C2001" && code != "CS1010" && diagnostic.message.find("unfinished string") == std::string::npos)
+        return std::nullopt;
+    std::string& line = lines.list[diagnostic.line - 1];
+    char quote        = 0;
+    for (std::size_t i = 0; i < line.size(); ++i)
+    {
+        if (quote && line[i] == '\\')
+            ++i;
+        else if (quote && line[i] == quote)
+            quote = 0;
+        else if (!quote && (line[i] == '"' || line[i] == '\''))
+            quote = line[i];
+    }
+    if (!quote)
+        return std::nullopt;
+    std::size_t at = line.find_last_not_of(" \t");
+    at             = at == std::string::npos ? 0 : at + 1;
+    if (kind != Kind::Lua && at > 0 && line[at - 1] == ';')
+        --at;
+    while (at > 0 && line[at - 1] == ')')
+        --at;
+    line.insert(at, 1, quote);
+    return QuickFix{"Cerrar las comillas en la línea " + std::to_string(diagnostic.line), lines.join()};
+}
+
+bool replaceOutsideText(std::string& line, const std::string& from, const std::string& to)
+{
+    char quote    = 0;
+    bool replaced = false;
+    for (std::size_t i = 0; i < line.size(); ++i)
+    {
+        if (quote)
+        {
+            if (line[i] == '\\')
+                ++i;
+            else if (line[i] == quote)
+                quote = 0;
+        }
+        else if (line[i] == '"' || line[i] == '\'')
+            quote = line[i];
+        else if (line.compare(i, from.size(), from) == 0)
+        {
+            line.replace(i, from.size(), to);
+            i += to.size() - 1;
+            replaced = true;
+        }
+    }
+    return replaced;
+}
+
+std::optional<QuickFix> fixLuaHabits(const zio::ui::Diagnostic& diagnostic, Lines lines)
+{
+    const std::string& message = diagnostic.message;
+    std::string& line          = lines.list[diagnostic.line - 1];
+    const std::string number   = std::to_string(diagnostic.line);
+    if (message.find("zio.Node expected") != std::string::npos || message.find("calling on bad self") != std::string::npos ||
+        message.find("bad argument #1 to") != std::string::npos)
+    {
+        const std::vector<std::string> words = quotedWords(message);
+        if (!words.empty() && replaceOutsideText(line, "." + shortName(words.front()) + "(", ":" + shortName(words.front()) + "("))
+            return QuickFix{"Llamar a '" + shortName(words.front()) + "' con ':' en la línea " + number, lines.join()};
+    }
+    if (message.find("expected") == std::string::npos && message.find("unexpected symbol") == std::string::npos &&
+        message.find("syntax error") == std::string::npos)
+        return std::nullopt;
+    for (const auto& [wrong, right] : {std::pair<const char*, const char*>{"!=", "~="}, {"&&", " and "}, {"||", " or "}})
+        if (replaceOutsideText(line, wrong, right))
+            return QuickFix{std::string("Cambiar '") + wrong + "' por '" + (right[0] == ' ' ? std::string(right + 1, std::string(right).size() - 2) : right) +
+                                "' en la línea " + number,
+                            lines.join()};
+    if (message.find("<eof> expected near 'end'") != std::string::npos && indentOf(line) < line.size() &&
+        line.substr(indentOf(line), codeEnd(line, Kind::Lua) - indentOf(line)) == "end")
+    {
+        lines.list.erase(lines.list.begin() + static_cast<std::ptrdiff_t>(diagnostic.line - 1));
+        return QuickFix{"Quitar el 'end' que sobra en la línea " + number, lines.join()};
+    }
+    return std::nullopt;
+}
+
+std::optional<QuickFix> fixSharpTypes(const zio::ui::Diagnostic& diagnostic, Lines lines)
+{
+    const std::string code = codeOf(diagnostic.message);
+    std::string& line      = lines.list[diagnostic.line - 1];
+    if (code != "CS0664" && !(code == "CS0266" && diagnostic.message.find("\"float\"") != std::string::npos))
+        return std::nullopt;
+    bool changed = false;
+    char quote   = 0;
+    for (std::size_t i = 0; i < line.size(); ++i)
+    {
+        if (quote)
+        {
+            if (line[i] == '\\')
+                ++i;
+            else if (line[i] == quote)
+                quote = 0;
+            continue;
+        }
+        if (line[i] == '"' || line[i] == '\'')
+        {
+            quote = line[i];
+            continue;
+        }
+        if (!std::isdigit(static_cast<unsigned char>(line[i])) || (i > 0 && (wordChar(line[i - 1]) || line[i - 1] == '.')))
+            continue;
+        std::size_t end = i;
+        bool decimal    = false;
+        while (end < line.size() && (std::isdigit(static_cast<unsigned char>(line[end])) || line[end] == '.'))
+            decimal = line[end++] == '.' || decimal;
+        if (decimal && (end >= line.size() || !wordChar(line[end])))
+        {
+            line.insert(end, "f");
+            changed = true;
+        }
+        i = end;
+    }
+    if (!changed)
+        return std::nullopt;
+    return QuickFix{"Escribir los decimales como float (con f) en la línea " + std::to_string(diagnostic.line), lines.join()};
+}
+
+std::optional<QuickFix> fixExtraBrace(const zio::ui::Diagnostic& diagnostic, Lines lines)
+{
+    const std::string code = codeOf(diagnostic.message);
+    if (code != "CS1022" && code != "C2059" && code != "C2143")
+        return std::nullopt;
+    const std::string& line = lines.list[diagnostic.line - 1];
+    const std::size_t from  = indentOf(line);
+    if (from >= line.size() || (line.substr(from) != "}" && line.substr(from) != "};"))
+        return std::nullopt;
+    int balance = 0;
+    for (const std::string& each : lines.list)
+        for (std::size_t i = 0; i < codeEnd(each, Kind::Cpp); ++i)
+            balance += each[i] == '{' ? 1 : each[i] == '}' ? -1 : 0;
+    if (balance >= 0)
+        return std::nullopt;
+    lines.list.erase(lines.list.begin() + static_cast<std::ptrdiff_t>(diagnostic.line - 1));
+    return QuickFix{"Quitar la llave que sobra en la línea " + std::to_string(diagnostic.line), lines.join()};
 }
 
 std::size_t openedAt(const std::string& message)
@@ -464,6 +648,14 @@ ErrorReport describeError(const zio::ui::Diagnostic& diagnostic)
         report.what = "Se hace una cuenta con algo que no es un número";
     else if (kind == Kind::Lua && has("unexpected symbol"))
         report.what = "Hay un símbolo que no toca";
+    else if (has("acceso a memoria no valida"))
+        report.what = "Se usa un puntero vacío o algo que ya se borró";
+    else if (has("division entre cero") || has("DivideByZeroException"))
+        report.what = "Se divide entre cero";
+    else if (code == "C2001" || code == "CS1010" || has("unfinished string"))
+        report.what = "Faltan las comillas de cierre";
+    else if (code == "CS0664")
+        report.what = "Un número con decimales necesita la f de float";
     else if (has("NullReferenceException"))
         report.what = "Se usa un objeto que está vacío (null)";
     else if (has("IndexOutOfRangeException") || has("ArgumentOutOfRangeException"))
@@ -487,6 +679,17 @@ std::optional<QuickFix> suggestFix(const zio::ui::Diagnostic& diagnostic, const 
     if (diagnostic.line == 0 || diagnostic.line > lines.list.size())
         return std::nullopt;
     const Kind kind = kindOf(diagnostic);
+    if (auto fix = fixQuote(diagnostic, lines, kind))
+        return fix;
+    if (kind == Kind::Lua)
+        if (auto fix = fixLuaHabits(diagnostic, lines))
+            return fix;
+    if (kind == Kind::CSharp)
+        if (auto fix = fixSharpTypes(diagnostic, lines))
+            return fix;
+    if (kind != Kind::Lua)
+        if (auto fix = fixExtraBrace(diagnostic, lines))
+            return fix;
     if (missingSemicolon(diagnostic))
         return fixSemicolon(diagnostic, lines, kind);
     if (auto fix = fixImport(diagnostic, source, lines, kind))
