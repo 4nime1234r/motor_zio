@@ -435,6 +435,8 @@ void ViewportController::render(float dt)
     const auto w      = static_cast<std::uint32_t>(rect.w * scale);
     const auto h      = static_cast<std::uint32_t>(rect.h * scale);
 
+    renderer.setEnvironment(scene.environment());
+
     if (context_.playing())
     {
         renderer.begin(scene.camera(), scene.light(), w, h, x, y);
