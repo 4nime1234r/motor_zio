@@ -43,6 +43,7 @@ add_executable(zio_editor
     src/ui/EditorIcons.cpp
     src/ui/IconData.cpp
     src/ui/Panels.cpp
+    src/ui/StartScreen.cpp
     src/ui/ToolButton.cpp
     src/ui/ViewportController.cpp
     src/update/ReleaseNotes.cpp

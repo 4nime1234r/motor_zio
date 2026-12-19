@@ -57,15 +57,11 @@ std::optional<fs::path> readRecentProject(const fs::path& file)
     return projects.front();
 }
 
-bool writeRecentProject(const fs::path& file, const fs::path& projectRoot)
+namespace
 {
-    if (file.empty() || projectRoot.empty())
-        return false;
 
-    std::vector<fs::path> projects = readRecentProjects(file);
-    projects.erase(std::remove(projects.begin(), projects.end(), projectRoot), projects.end());
-    projects.insert(projects.begin(), projectRoot);
-
+bool storeProjects(const fs::path& file, const std::vector<fs::path>& projects)
+{
     std::error_code ec;
     fs::create_directories(file.parent_path(), ec);
     if (ec)
@@ -77,6 +73,29 @@ bool writeRecentProject(const fs::path& file, const fs::path& projectRoot)
     for (const fs::path& project : projects)
         out << project.string() << "\n";
     return static_cast<bool>(out);
+}
+
+}
+
+bool forgetRecentProject(const fs::path& file, const fs::path& projectRoot)
+{
+    if (file.empty() || projectRoot.empty())
+        return false;
+    std::vector<fs::path> projects = readRecentProjects(file);
+    projects.erase(std::remove(projects.begin(), projects.end(), projectRoot), projects.end());
+    return storeProjects(file, projects);
+}
+
+bool writeRecentProject(const fs::path& file, const fs::path& projectRoot)
+{
+    if (file.empty() || projectRoot.empty())
+        return false;
+
+    std::vector<fs::path> projects = readRecentProjects(file);
+    projects.erase(std::remove(projects.begin(), projects.end(), projectRoot), projects.end());
+    projects.insert(projects.begin(), projectRoot);
+
+    return storeProjects(file, projects);
 }
 
 }

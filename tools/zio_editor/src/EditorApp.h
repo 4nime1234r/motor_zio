@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/ProjectTemplates.h"
 #include <atomic>
 #include <chrono>
 #include <map>
@@ -27,6 +28,8 @@
 
 namespace zio_editor
 {
+
+class StartScreen;
 
 class EditorApp final : public zio::core::Application, public EditorServices
 {
@@ -67,6 +70,8 @@ private:
     void saveCurrentScene();
     void rememberProject();
     void openInitialProject();
+    void showStartScreen();
+    void hideStartScreen();
     void saveLayout();
     void loadProjectScripts();
     void buildScripts(bool thenPlay, bool automatic, bool force);
@@ -88,7 +93,7 @@ private:
     std::vector<zio::ui::MenuItem> helpItems();
     std::vector<zio::ui::MenuItem> sideItems(const std::string& id);
 
-    void showNewProject();
+    void showNewProject(ProjectTemplate initial = ProjectTemplate::Empty);
     void showOpenProject();
     void showSaveAs();
     void showUnsavedCode();
@@ -161,6 +166,9 @@ private:
     std::string statusErrorText_;
 
     zio::events::ListenerId keyListener_ = zio::events::kInvalidListenerId;
+    StartScreen* startScreen_       = nullptr;
+    zio::ui::Widget* editorPage_    = nullptr;
+    std::filesystem::path startRoot_;
     bool ctrl_  = false;
     bool shift_ = false;
     bool unsavedOpen_       = false;

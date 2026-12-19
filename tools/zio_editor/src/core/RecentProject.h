@@ -13,6 +13,8 @@ std::vector<std::filesystem::path> readRecentProjects(const std::filesystem::pat
 
 std::optional<std::filesystem::path> readRecentProject(const std::filesystem::path& file);
 
+bool forgetRecentProject(const std::filesystem::path& file, const std::filesystem::path& projectRoot);
+
 bool writeRecentProject(const std::filesystem::path& file, const std::filesystem::path& projectRoot);
 
 }

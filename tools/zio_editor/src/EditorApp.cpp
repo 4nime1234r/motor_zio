@@ -16,6 +16,7 @@
 #include "zio/platform/Speech.h"
 #include "zio/ui/Translate.h"
 #include "ui/EditorIcons.h"
+#include "ui/StartScreen.h"
 #include "zio/jobs/JobSystem.h"
 #include "zio/scripting/DotNet.h"
 #include "zio/pack/Package.h"
@@ -161,9 +162,21 @@ void EditorApp::openInitialProject()
             statusErrorText_ = error;
         return;
     }
-    if (const auto recent = readRecentProject(recentFile_))
-        if (!context_.openProject(*recent, &error))
-            statusErrorText_ = "No se pudo reabrir el último proyecto: " + error;
+    showStartScreen();
+}
+
+void EditorApp::showStartScreen()
+{
+    startRoot_ = context_.project().isOpen() ? context_.project().rootDir() : fs::path();
+    startScreen_->setVisible(true);
+    startScreen_->open(context_.project().isOpen());
+    editorPage_->setVisible(false);
+}
+
+void EditorApp::hideStartScreen()
+{
+    startScreen_->setVisible(false);
+    editorPage_->setVisible(true);
 }
 
 void EditorApp::onShutdown()
@@ -660,6 +673,8 @@ void EditorApp::handleKey(const zio::events::KeyEvent& event)
     if (!event.down)
         return;
 
+    if (startScreen_->visible())
+        return;
     if (ctrl_ && event.code == KeyCode::S && !context_.hasPending() && !ui_->hasPopups())
     {
         if (codeInFront() && !code_.empty())
@@ -861,7 +876,11 @@ std::vector<MenuItem> EditorApp::projectItems()
     const bool hasRecents = !recents.empty();
     MenuItem recentItem   = MenuItem::submenuItem("Proyectos recientes", std::move(recents));
     recentItem.enabled    = hasRecents;
-    return {MenuItem::item("Nuevo proyecto...", [this]() { showNewProject(); }),
+    MenuItem list = MenuItem::item("Lista de proyectos", [this]() { showStartScreen(); });
+    list.enabled  = !context_.playing() && !debug_.active();
+    return {std::move(list),
+            MenuItem::line(),
+            MenuItem::item("Nuevo proyecto...", [this]() { showNewProject(); }),
             MenuItem::item("Abrir proyecto...", [this]() { showOpenProject(); }),
             std::move(recentItem),
             MenuItem::line(),
@@ -1009,6 +1028,30 @@ void EditorApp::buildUi()
 {
     auto* page = ui_->root().add<zio::ui::VBox>();
     page->setSeparation(0.f);
+
+    editorPage_ = page;
+
+    StartActions actions;
+    actions.newProject  = [this](ProjectTemplate kind) { showNewProject(kind); };
+    actions.openProject = [this]() { showOpenProject(); };
+    actions.importGame  = [this]() { showImport(); };
+    actions.playGame    = [this]() { showPlayPackage(); };
+    actions.back        = [this]() { hideStartScreen(); };
+    actions.openCode    = [this](const fs::path& path) { openInCodeEditor(path); };
+    actions.remember    = [this](const fs::path& path) { writeRecentProject(recentFile_, path); };
+    actions.forget      = [this](const fs::path& path) { forgetRecentProject(recentFile_, path); };
+    actions.projects    = [this]() { return readRecentProjects(recentFile_); };
+    actions.edit = [this](const fs::path& path) {
+        if (context_.project().isOpen() && context_.project().rootDir() == path)
+        {
+            hideStartScreen();
+            return;
+        }
+        context_.request(Action{ActionKind::OpenProject, {}, path});
+        statusErrorText_.clear();
+    };
+    startScreen_ = ui_->root().add<StartScreen>(ui_->theme(), ZIO_VERSION, std::move(actions));
+    startScreen_->setVisible(false);
 
     buildTopBar(page);
 
@@ -1317,7 +1360,9 @@ void EditorApp::onBeforeTick(float dt)
     if (!context_.playing())
         previewAnimations(context_.scene().root(), realDt_);
 
-    viewport_.update(realDt_, ui_->hasPopups() || textFocused());
+    if (startScreen_->visible() && context_.project().isOpen() && context_.project().rootDir() != startRoot_)
+        hideStartScreen();
+    viewport_.update(realDt_, startScreen_->visible() || ui_->hasPopups() || textFocused());
 
     const std::string sceneRequest = zio::scripting::DotNetRuntime::takeSceneRequest();
     if (!sceneRequest.empty() && context_.playing())
@@ -1357,7 +1402,8 @@ void EditorApp::onRender(float dt)
     auto& device = zio::render::Device::instance();
     device.beginFrame(zio::render::ClearColor{0.059f, 0.067f, 0.090f, 1.f});
 
-    viewport_.render(realDt_);
+    if (!startScreen_->visible())
+        viewport_.render(realDt_);
 
     auto& window = zio::platform::Window::instance();
     zio::renderer::BatchRenderer::instance().begin(window.width(), window.height());
@@ -1790,7 +1836,7 @@ void EditorApp::showPlayPackage()
     ui_->setFocus(package);
 }
 
-void EditorApp::showNewProject()
+void EditorApp::showNewProject(ProjectTemplate initial)
 {
     using namespace zio::ui;
     auto dialog  = std::make_unique<Dialog>("Nuevo proyecto");
@@ -1802,7 +1848,7 @@ void EditorApp::showNewProject()
     content->add<Label>(std::string("Nombre"));
     auto* name  = content->add<LineEdit>();
     content->add<Label>(std::string("Plantilla"));
-    auto chosen = std::make_shared<ProjectTemplate>(ProjectTemplate::Empty);
+    auto chosen = std::make_shared<ProjectTemplate>(initial);
     auto boxes  = std::make_shared<std::vector<std::pair<ProjectTemplate, CheckBox*>>>();
     for (const auto& [kind, title] : projectTemplates())
     {
