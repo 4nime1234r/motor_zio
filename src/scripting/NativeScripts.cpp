@@ -566,7 +566,7 @@ bool NativeScripts::installToolchain(std::string* error)
         *error = "Los scripts de C++ del editor solo estan disponibles en Windows.";
     return false;
 }
-fs::path NativeScripts::scriptsDllPath(const fs::path& projectDir) { return workDir(projectDir, "cpp") / "bin" / "Scripts.dll"; }
+fs::path NativeScripts::scriptsDllPath(const fs::path& projectDir) { return projectDir / ".zio" / "cpp" / "bin" / "Scripts.dll"; }
 void NativeScripts::prepareProject(const fs::path&) {}
 bool NativeScripts::buildScripts(const fs::path&, const std::function<void(const std::string&)>&, std::string* error,
                                  const std::string&, fs::path*, bool)

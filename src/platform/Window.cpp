@@ -1,5 +1,25 @@
 #include "zio/platform/Window.h"
 
+namespace zio::platform
+{
+
+namespace
+{
+
+float& zoomValue()
+{
+    static float zoom = 1.f;
+    return zoom;
+}
+
+}
+
+void Window::setUiZoom(float zoom) { zoomValue() = zoom < 0.75f ? 0.75f : zoom > 2.f ? 2.f : zoom; }
+
+float Window::uiZoom() const { return zoomValue(); }
+
+}
+
 #if defined(ZIO_PLATFORM_WINDOWS)
 
 #define WIN32_LEAN_AND_MEAN
@@ -24,21 +44,6 @@
 
 namespace zio::platform
 {
-
-namespace
-{
-
-float& zoomValue()
-{
-    static float zoom = 1.f;
-    return zoom;
-}
-
-}
-
-void Window::setUiZoom(float zoom) { zoomValue() = zoom < 0.75f ? 0.75f : zoom > 2.f ? 2.f : zoom; }
-
-float Window::uiZoom() const { return zoomValue(); }
 
 namespace
 {
