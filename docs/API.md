@@ -2682,6 +2682,19 @@ class NumberEdit final : public Widget
     bool onChar(char32_t codepoint) override;
     Cursor cursorAt(Vec2 position) const override;
 };
+struct TextSpan
+{
+    std::size_t from = 0;
+    std::size_t to   = 0;
+    Color color;
+};
+struct LineMarker
+{
+    std::size_t line = 0;
+    std::string message;
+    bool error = true;
+};
+using Highlighter = std::function<std::vector<std::vector<TextSpan>>(const std::string&)>;
 class TextEdit final : public Widget
 {
     TextEdit();
@@ -2696,6 +2709,17 @@ class TextEdit final : public Widget
     std::string selectedText() const;
     float scrollY() const { return scrollY_; }
     void selectAll();
+    void setCodeMode(bool code) { code_ = code; }
+    void setFont(std::shared_ptr<Font> font) { customFont_ = std::move(font); }
+    void setHighlighter(Highlighter highlighter);
+    void setMarkers(std::vector<LineMarker> markers) { markers_ = std::move(markers); }
+    const std::vector<LineMarker>& markers() const { return markers_; }
+    void goTo(std::size_t line, std::size_t column = 1);
+    std::size_t caretColumn() const;
+    bool canUndo() const { return !undo_.empty(); }
+    bool canRedo() const { return !redo_.empty(); }
+    void undo();
+    void redo();
     Vec2 contentMinSize() const override;
     void draw(Painter& painter) override;
     bool onMouseDown(const MouseEvent& event) override;
@@ -2922,6 +2946,39 @@ class Painter
             fillRoundRect(inner, fill, (std::max)(0.f, radius - thickness));
     }
 };
+```
+
+### `zio/ui/Syntax.h`
+
+```cpp
+enum class CodeLanguage
+{
+    Plain,
+    Cpp,
+    CSharp,
+};
+struct SyntaxColors
+{
+    Color keyword  = rgb(0x6cb6ff);
+    Color type     = rgb(0x4ec9b0);
+    Color number   = rgb(0xd2a8ff);
+    Color string   = rgb(0xe5a06c);
+    Color comment  = rgb(0x6a9955);
+    Color preproc  = rgb(0xc586c0);
+    Color function = rgb(0xdcdcaa);
+};
+struct Diagnostic
+{
+    std::string file;
+    std::size_t line   = 0;
+    std::size_t column = 0;
+    bool error         = true;
+    std::string message;
+};
+CodeLanguage languageForExtension(std::string_view extension);
+std::vector<std::vector<TextSpan>> highlightCode(std::string_view text, CodeLanguage language,
+                                                         const SyntaxColors& colors = {});
+std::optional<Diagnostic> parseDiagnostic(std::string_view line);
 ```
 
 ### `zio/ui/Text.h`

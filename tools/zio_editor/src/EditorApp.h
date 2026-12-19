@@ -12,6 +12,7 @@
 
 #include "core/EditorContext.h"
 #include "core/GameExport.h"
+#include "ui/CodePanel.h"
 #include "ui/Panels.h"
 #include "ui/ToolButton.h"
 #include "ui/ViewportController.h"
@@ -87,6 +88,9 @@ private:
     void showNewProject();
     void showOpenProject();
     void showSaveAs();
+    void showUnsavedCode();
+    void openScript(const std::filesystem::path& path, std::size_t line, std::size_t column);
+    bool codeInFront() const;
     void showUnsaved();
     void showUpdate();
     void showInfo(const std::string& title, const std::string& message);
@@ -103,6 +107,8 @@ private:
     FilesPanel files_;
     OutputPanel output_;
     PerformancePanel performance_;
+    CodePanel code_;
+    zio::ui::TabContainer* centerTabs_ = nullptr;
 
     zio::ui::DockSpace* dock_       = nullptr;
     ToolButton* play_               = nullptr;
@@ -151,6 +157,8 @@ private:
     bool shift_ = false;
     bool unsavedOpen_       = false;
     bool restartAfterClose_ = false;
+    bool closeAsked_        = false;
+    std::vector<zio::ui::Diagnostic> diagnostics_;
 
     std::chrono::steady_clock::time_point lastTick_;
     float frameMs_  = 0.f;

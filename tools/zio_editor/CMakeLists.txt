@@ -32,6 +32,7 @@ add_executable(zio_editor
     src/core/SelectionGizmo.cpp
     src/core/ViewportGrid.cpp
     src/project/ProjectManager.cpp
+    src/ui/CodePanel.cpp
     src/ui/EditorIcons.cpp
     src/ui/IconData.cpp
     src/ui/Panels.cpp

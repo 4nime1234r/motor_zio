@@ -84,7 +84,7 @@ fs::path layoutSettingsPath()
 }
 
 EditorApp::EditorApp()
-    : viewport_(context_), hierarchy_(*this), inspector_(*this), files_(*this), output_(*this), performance_(*this)
+    : viewport_(context_), hierarchy_(*this), inspector_(*this), files_(*this), output_(*this), performance_(*this), code_(*this)
 {
 }
 
@@ -184,8 +184,60 @@ void EditorApp::saveLayout()
         out << dock_->saveLayout();
 }
 
+bool EditorApp::codeInFront() const
+{
+    return centerTabs_ && centerTabs_->current() == 1;
+}
+
+void EditorApp::openScript(const fs::path& path, std::size_t line, std::size_t column)
+{
+    if (code_.open(path, line, column))
+        centerTabs_->setCurrent(1);
+}
+
+void EditorApp::showUnsavedCode()
+{
+    using namespace zio::ui;
+    closeAsked_  = true;
+    auto dialog  = std::make_unique<Dialog>("Código sin guardar");
+    auto content = std::make_unique<VBox>();
+    content->add<Label>(std::string("Hay scripts con cambios sin guardar."));
+    dialog->setContent(std::move(content));
+    Dialog* raw = dialog.get();
+    dialog->addButton("Cancelar", [this, raw]() {
+        closeAsked_ = false;
+        raw->cancel();
+    });
+    dialog->addButton("Descartar", [this, raw]() {
+        closeAsked_ = false;
+        code_.discardAll();
+        raw->close();
+        if (onCloseRequested())
+            requestExit();
+    });
+    dialog->addButton(
+        "Guardar",
+        [this, raw]() {
+            closeAsked_ = false;
+            if (!code_.saveAll())
+                return;
+            raw->close();
+            if (onCloseRequested())
+                requestExit();
+        },
+        true);
+    dialog->setOnCancel([this]() { closeAsked_ = false; });
+    ui_->openPopup(std::move(dialog));
+}
+
 bool EditorApp::onCloseRequested()
 {
+    if (code_.dirty())
+    {
+        if (!closeAsked_)
+            showUnsavedCode();
+        return false;
+    }
     if (!context_.hasPending())
         context_.request(Action{ActionKind::CloseWindow, {}, {}});
     if (context_.closeApproved())
@@ -235,6 +287,14 @@ void EditorApp::flushBuildLines()
     }
     for (std::string& line : lines)
     {
+        const auto diagnostic = zio::ui::parseDiagnostic(line);
+        if (diagnostic && std::none_of(diagnostics_.begin(), diagnostics_.end(), [&](const zio::ui::Diagnostic& other) {
+                return other.line == diagnostic->line && other.message == diagnostic->message && other.file == diagnostic->file;
+            }))
+        {
+            diagnostics_.push_back(*diagnostic);
+            code_.addDiagnostic(*diagnostic);
+        }
         const std::size_t bracket = line.rfind(" [");
         if (bracket != std::string::npos && line.find(".csproj]") != std::string::npos)
             line.erase(bracket);
@@ -324,6 +384,8 @@ void EditorApp::buildScripts(bool thenPlay, bool automatic, bool force)
     building_       = true;
     playAfterBuild_ = thenPlay;
     seenBuildLines_.clear();
+    diagnostics_.clear();
+    code_.clearDiagnostics();
     jobs_ = std::move(jobs);
     std::string names;
     for (const BuildJob& job : jobs_)
@@ -378,7 +440,22 @@ void EditorApp::buildScripts(bool thenPlay, bool automatic, bool force)
                 if (allOk && !context_.playing())
                     context_.startPlay();
                 else if (!allOk)
+                {
                     log("Corrige los errores de los scripts para poder jugar.", true);
+                    for (const zio::ui::Diagnostic& diagnostic : diagnostics_)
+                    {
+                        fs::path file(diagnostic.file);
+                        if (file.is_relative())
+                            file = root / file;
+                        std::error_code ec;
+                        if (!diagnostic.error || !fs::is_regular_file(file, ec))
+                            continue;
+                        openInCodeEditor(file);
+                        if (codeEditor_.empty())
+                            openScript(file, diagnostic.line, diagnostic.column ? diagnostic.column : 1);
+                        break;
+                    }
+                }
             }
         });
 }
@@ -433,6 +510,13 @@ bool launch(const std::wstring& file, const std::wstring& arguments, bool hidden
 
 void EditorApp::openInCodeEditor(const fs::path& path)
 {
+    std::error_code typeError;
+    if (codeEditor_.empty() && fs::is_regular_file(path, typeError) &&
+        zio::ui::languageForExtension(path.extension().string()) != zio::ui::CodeLanguage::Plain)
+    {
+        openScript(path, 0, 1);
+        return;
+    }
     const fs::path root = context_.project().isOpen() ? context_.project().rootDir() : fs::path();
     std::error_code ec;
     const bool isFolder = fs::is_directory(path, ec);
@@ -458,7 +542,7 @@ void EditorApp::showCodeEditorDialog()
     auto dialog  = std::make_unique<Dialog>("Editor de código");
     auto content = std::make_unique<VBox>();
     content->add<Label>(std::string("Programa para abrir los scripts (por ejemplo code, rider64, notepad++)."));
-    content->add<Label>(std::string("Déjalo vacío para usar VS Code si está instalado, o el programa predeterminado."));
+    content->add<Label>(std::string("Déjalo vacío para editarlos aquí mismo, en la pestaña Código."));
     auto* command = addPathField(content.get(), Browse::OpenFile, "Programa para abrir los scripts",
                                  {{"Programas", "*.exe;*.cmd;*.bat"}, {"Todos los archivos", "*.*"}});
     command->setText(codeEditor_);
@@ -485,6 +569,8 @@ void EditorApp::showCodeEditorDialog()
 
 void EditorApp::togglePlay()
 {
+    if (!context_.playing())
+        code_.saveAll();
     if (context_.playing())
         context_.stopPlay();
     else if (context_.project().isOpen())
@@ -529,6 +615,11 @@ void EditorApp::handleKey(const zio::events::KeyEvent& event)
 
     if (ctrl_ && event.code == KeyCode::S && !context_.hasPending() && !ui_->hasPopups())
     {
+        if (codeInFront() && !code_.empty())
+        {
+            code_.saveCurrent();
+            return;
+        }
         saveCurrentScene();
         return;
     }
@@ -835,7 +926,12 @@ void EditorApp::buildUi()
     sceneTab_->setBold(true);
     auto* viewportWidget = center->addChild(viewport_.build());
     viewportWidget->setExpand(true, true);
-    dock_->setCenter(std::move(center));
+    auto tabs = std::make_unique<zio::ui::TabContainer>();
+    centerTabs_ = tabs.get();
+    tabs->addPage(std::move(center), "Escena");
+    tabs->addPage(code_.build(), "Código");
+    code_.applyFont(zio::platform::Window::instance().dpiScale());
+    dock_->setCenter(std::move(tabs));
     dock_->addPanel("jerarquia", "Escena", hierarchy_.build(), zio::ui::DockSide::Left);
     dock_->addPanel("archivos", "Sistema de archivos", files_.build(), zio::ui::DockSide::Left);
     dock_->addPanel("inspector", "Inspector", inspector_.build(), zio::ui::DockSide::Right);
@@ -1073,7 +1169,10 @@ void EditorApp::applyFonts(float scale)
 void EditorApp::onBeforeTick(float dt)
 {
     if (const float scale = zio::platform::Window::instance().dpiScale(); scale != fontScale_)
+    {
         applyFonts(scale);
+        code_.applyFont(scale);
+    }
     (void)dt;
     const auto now = std::chrono::steady_clock::now();
     realDt_        = std::min(std::chrono::duration<float>(now - lastTick_).count(), kFrameClamp);
@@ -1093,6 +1192,7 @@ void EditorApp::onBeforeTick(float dt)
     inspector_.refresh();
     files_.refresh(realDt_);
     performance_.refresh(realDt_);
+    code_.refresh(realDt_);
     output_.refresh();
     flushBuildLines();
     pollScripts(realDt_);
@@ -1418,6 +1518,8 @@ void EditorApp::startExport(ExportRequest request)
     building_      = true;
     exportRequest_ = std::move(request);
     seenBuildLines_.clear();
+    diagnostics_.clear();
+    code_.clearDiagnostics();
     log("Exportando el juego a " + exportRequest_.outputDir.string() + "...");
     zio::jobs::JobSystem::instance().enqueue(
         [this]() {

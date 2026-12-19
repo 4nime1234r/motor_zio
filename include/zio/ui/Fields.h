@@ -1,6 +1,7 @@
 #pragma once
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -62,6 +63,22 @@ private:
     double startValue_ = 0.0;
 };
 
+struct TextSpan
+{
+    std::size_t from = 0;
+    std::size_t to   = 0;
+    Color color;
+};
+
+struct LineMarker
+{
+    std::size_t line = 0;
+    std::string message;
+    bool error = true;
+};
+
+using Highlighter = std::function<std::vector<std::vector<TextSpan>>(const std::string&)>;
+
 class ZIO_API TextEdit final : public Widget
 {
 public:
@@ -79,6 +96,18 @@ public:
     std::string selectedText() const;
     float scrollY() const { return scrollY_; }
     void selectAll();
+
+    void setCodeMode(bool code) { code_ = code; }
+    void setFont(std::shared_ptr<Font> font) { customFont_ = std::move(font); }
+    void setHighlighter(Highlighter highlighter);
+    void setMarkers(std::vector<LineMarker> markers) { markers_ = std::move(markers); }
+    const std::vector<LineMarker>& markers() const { return markers_; }
+    void goTo(std::size_t line, std::size_t column = 1);
+    std::size_t caretColumn() const;
+    bool canUndo() const { return !undo_.empty(); }
+    bool canRedo() const { return !redo_.empty(); }
+    void undo();
+    void redo();
 
     Vec2 contentMinSize() const override;
     void draw(Painter& painter) override;
@@ -110,6 +139,29 @@ private:
     void clampScroll();
     void changed();
     void restartBlink();
+
+    struct Snapshot
+    {
+        std::string text;
+        std::size_t caret  = 0;
+        std::size_t anchor = 0;
+    };
+
+    Font& textFont() const;
+    float gutterWidth() const;
+    void remember(bool typing);
+    void restore(std::vector<Snapshot>& from, std::vector<Snapshot>& to);
+    void newLine();
+    void indentSelection(bool remove);
+
+    bool code_ = false;
+    std::shared_ptr<Font> customFont_;
+    Highlighter highlighter_;
+    std::vector<std::vector<TextSpan>> spans_;
+    std::vector<LineMarker> markers_;
+    std::vector<Snapshot> undo_;
+    std::vector<Snapshot> redo_;
+    std::size_t typingAt_ = std::string::npos;
 
     std::string text_;
     std::vector<std::size_t> lineStarts_ = {0};

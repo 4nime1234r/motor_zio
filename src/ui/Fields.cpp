@@ -230,14 +230,127 @@ TextEdit::TextEdit()
     setFocusable(true);
 }
 
+Font& TextEdit::textFont() const
+{
+    return customFont_ ? *customFont_ : Widget::font();
+}
+
+float TextEdit::gutterWidth() const
+{
+    if (!code_)
+        return 0.f;
+    const std::string digits(std::to_string((std::max)(std::size_t{100}, lineStarts_.size())).size(), '0');
+    return textFont().textWidth(digits) + 18.f;
+}
+
+void TextEdit::setHighlighter(Highlighter highlighter)
+{
+    highlighter_ = std::move(highlighter);
+    rebuildLines();
+}
+
+std::size_t TextEdit::caretColumn() const
+{
+    std::size_t column = 1;
+    for (std::size_t i = lineStart(lineOf(caret_)); i < caret_; i = text::nextBoundary(text_, i))
+        ++column;
+    return column;
+}
+
+void TextEdit::goTo(std::size_t line, std::size_t column)
+{
+    const std::size_t row = (std::min)(line ? line - 1 : 0, lineStarts_.size() - 1);
+    std::size_t index     = lineStart(row);
+    for (std::size_t i = 1; i < column && index < lineEnd(row); ++i)
+        index = text::nextBoundary(text_, index);
+    moveCaret(index, false);
+}
+
+void TextEdit::remember(bool typing)
+{
+    redo_.clear();
+    if (typing && typingAt_ == caret_ && !hasSelection())
+        return;
+    undo_.push_back({text_, caret_, anchor_});
+    if (undo_.size() > 500)
+        undo_.erase(undo_.begin());
+}
+
+void TextEdit::restore(std::vector<Snapshot>& from, std::vector<Snapshot>& to)
+{
+    if (from.empty() || readOnly_)
+        return;
+    to.push_back({text_, caret_, anchor_});
+    text_   = std::move(from.back().text);
+    caret_  = from.back().caret;
+    anchor_ = from.back().anchor;
+    from.pop_back();
+    typingAt_ = std::string::npos;
+    changed();
+}
+
+void TextEdit::undo() { restore(undo_, redo_); }
+
+void TextEdit::redo() { restore(redo_, undo_); }
+
+void TextEdit::newLine()
+{
+    if (!code_)
+    {
+        insert("\n");
+        return;
+    }
+    const std::size_t from = (std::min)(caret_, anchor_);
+    const std::size_t start = lineStart(lineOf(from));
+    std::size_t blank       = start;
+    while (blank < from && (text_[blank] == ' ' || text_[blank] == '\t'))
+        ++blank;
+    std::string indent = text_.substr(start, blank - start);
+    std::size_t last   = from;
+    while (last > start && text_[last - 1] == ' ')
+        --last;
+    if (last > start && text_[last - 1] == '{')
+        indent += "    ";
+    insert("\n" + indent);
+}
+
+void TextEdit::indentSelection(bool remove)
+{
+    const std::size_t from  = (std::min)(caret_, anchor_);
+    const std::size_t to    = (std::max)(caret_, anchor_);
+    const std::size_t first = lineOf(from);
+    std::size_t last        = lineOf(to);
+    if (last > first && to == lineStart(last))
+        --last;
+    remember(false);
+    for (std::size_t line = last + 1; line-- > first;)
+    {
+        const std::size_t start = lineStarts_[line];
+        if (!remove)
+        {
+            text_.insert(start, "    ");
+            continue;
+        }
+        std::size_t count = 0;
+        while (count < 4 && start + count < text_.size() && text_[start + count] == ' ')
+            ++count;
+        text_.erase(start, count);
+    }
+    rebuildLines();
+    anchor_   = lineStart(first);
+    caret_    = lineEnd(last);
+    typingAt_ = std::string::npos;
+    changed();
+}
+
 float TextEdit::lineHeight() const
 {
-    return font().lineHeight() + 2.f;
+    return textFont().lineHeight() + 2.f;
 }
 
 Rect TextEdit::textArea() const
 {
-    return rect().shrink(theme().padding, 6.f, theme().padding + 4.f, 6.f);
+    return rect().shrink(theme().padding + gutterWidth(), 6.f, theme().padding + 4.f, 6.f);
 }
 
 Vec2 TextEdit::contentMinSize() const
@@ -267,17 +380,18 @@ void TextEdit::rebuildLines()
     for (std::size_t i = 0; i < text_.size(); ++i)
         if (text_[i] == '\n')
             lineStarts_.push_back(i + 1);
+    spans_ = highlighter_ ? highlighter_(text_) : std::vector<std::vector<TextSpan>>{};
 }
 
 float TextEdit::xOf(std::size_t index) const
 {
     const std::size_t line = lineOf(index);
-    return font().textWidth(std::string_view(text_).substr(lineStart(line), index - lineStart(line)));
+    return textFont().textWidth(std::string_view(text_).substr(lineStart(line), index - lineStart(line)));
 }
 
 std::size_t TextEdit::indexInLine(std::size_t line, float x) const
 {
-    Font& f           = font();
+    Font& f           = textFont();
     float accumulated = 0.f;
     std::size_t index = lineStart(line);
     const std::size_t end = lineEnd(line);
@@ -319,6 +433,9 @@ void TextEdit::setText(std::string text)
 {
     text_ = std::move(text);
     text_.erase(std::remove(text_.begin(), text_.end(), '\r'), text_.end());
+    undo_.clear();
+    redo_.clear();
+    typingAt_ = std::string::npos;
     rebuildLines();
     caret_   = (std::min)(caret_, text_.size());
     anchor_  = caret_;
@@ -396,8 +513,10 @@ void TextEdit::changed()
 
 void TextEdit::eraseRange(std::size_t from, std::size_t to)
 {
-    if (from >= to)
+    if (from >= to || readOnly_)
         return;
+    remember(false);
+    typingAt_ = std::string::npos;
     text_.erase(from, to - from);
     caret_  = from;
     anchor_ = from;
@@ -413,11 +532,18 @@ void TextEdit::insert(const std::string& utf8)
 {
     if (readOnly_ || utf8.empty())
         return;
+    const bool typing = !hasSelection() && utf8.size() <= 4 && utf8 != "\n" && utf8 != " ";
+    remember(typing);
     if (hasSelection())
-        deleteSelection();
+    {
+        const std::size_t from = (std::min)(caret_, anchor_);
+        text_.erase(from, (std::max)(caret_, anchor_) - from);
+        caret_ = from;
+    }
     text_.insert(caret_, utf8);
     caret_ += utf8.size();
-    anchor_ = caret_;
+    anchor_   = caret_;
+    typingAt_ = typing ? caret_ : std::string::npos;
     changed();
 }
 
@@ -439,9 +565,23 @@ void TextEdit::draw(Painter& painter)
     const Color border = focused() ? t.accent : (hovered() ? t.borderStrong : t.border);
     painter.roundRectWithBorder(rect(), enabled ? t.deep : Color{t.deep.r, t.deep.g, t.deep.b, 0.45f}, border, t.radius, 1.f);
 
-    Font& f         = font();
+    Font& f         = textFont();
     const Rect area = textArea();
     const float lh  = lineHeight();
+
+    if (code_)
+    {
+        const float gutter = gutterWidth();
+        painter.pushClip({area.x - gutter, area.y, gutter, area.h});
+        for (std::size_t line = static_cast<std::size_t>((std::max)(0.f, scrollY_ / lh));
+             line < lineStarts_.size() && static_cast<float>(line) * lh - scrollY_ < area.h; ++line)
+        {
+            const std::string number = std::to_string(line + 1);
+            painter.text(f, {std::floor(area.x - 10.f - f.textWidth(number)), std::floor(area.y + static_cast<float>(line) * lh - scrollY_ + 1.f)},
+                         number, t.textDim);
+        }
+        painter.popClip();
+    }
 
     painter.pushClip(area);
     const long first = (std::max)(0L, static_cast<long>(std::floor(scrollY_ / lh)));
@@ -456,19 +596,51 @@ void TextEdit::draw(Painter& painter)
         const std::size_t s    = lineStart(line);
         const std::size_t e    = lineEnd(line);
 
+        const LineMarker* marker = nullptr;
+        for (const LineMarker& candidate : markers_)
+            if (candidate.line == line + 1 && (!marker || (candidate.error && !marker->error)))
+                marker = &candidate;
+        if (marker)
+            painter.fillRect({area.x, y, area.w, lh}, marker->error ? rgb(0xff5c5c, 0.20f) : rgb(0xffc857, 0.18f));
+
         if (focused() && selFrom != selTo && selTo > s && selFrom <= e)
         {
             const std::size_t from = (std::max)(selFrom, s);
             const std::size_t to   = (std::min)(selTo, e);
-            const float x0         = area.x - scrollX_ + font().textWidth(std::string_view(text_).substr(s, from - s));
-            float x1               = area.x - scrollX_ + font().textWidth(std::string_view(text_).substr(s, to - s));
+            const float x0         = area.x - scrollX_ + textFont().textWidth(std::string_view(text_).substr(s, from - s));
+            float x1               = area.x - scrollX_ + textFont().textWidth(std::string_view(text_).substr(s, to - s));
             if (selTo > e)
                 x1 += 6.f;
             painter.fillRect({x0, y, x1 - x0, lh}, t.selection);
         }
         if (e > s)
-            painter.text(f, {std::floor(area.x - scrollX_), std::floor(y + 1.f)}, std::string_view(text_).substr(s, e - s),
-                         enabled ? t.text : Color{t.text.r, t.text.g, t.text.b, 0.45f});
+        {
+            const std::string_view content = std::string_view(text_).substr(s, e - s);
+            const Color base               = enabled ? t.text : Color{t.text.r, t.text.g, t.text.b, 0.45f};
+            float x                        = std::floor(area.x - scrollX_);
+            std::size_t done               = 0;
+            const auto put                 = [&](std::size_t end, Color color) {
+                if (end <= done)
+                    return;
+                const std::string_view piece = content.substr(done, end - done);
+                painter.text(f, {std::floor(x), std::floor(y + 1.f)}, piece, color);
+                x += f.textWidth(piece);
+                done = end;
+            };
+            if (line < spans_.size())
+                for (const TextSpan& span : spans_[line])
+                {
+                    put((std::min)(span.from, content.size()), base);
+                    put((std::min)(span.to, content.size()), span.color);
+                }
+            put(content.size(), base);
+        }
+        if (marker)
+        {
+            const float x = area.x - scrollX_ + f.textWidth(std::string_view(text_).substr(s, e - s)) + 24.f;
+            painter.text(f, {std::floor(x), std::floor(y + 1.f)}, marker->message,
+                         marker->error ? rgb(0xff8a8a) : rgb(0xffd479));
+        }
     }
 
     if (focused() && enabled && !readOnly_ && context() && std::fmod(context()->time() - blinkBase_, 1.0) < 0.55)
@@ -606,13 +778,30 @@ bool TextEdit::onKeyDown(const KeyEvent& event)
             eraseRange(caret_, ctrl ? text::nextWordBoundary(text_, caret_) : text::nextBoundary(text_, caret_));
         return true;
     case KeyCode::Enter:
-        insert("\n");
+        newLine();
         return true;
     case KeyCode::Tab:
         if (readOnly_)
             return false;
-        insert("    ");
+        if (code_ && (shift || lineOf((std::min)(caret_, anchor_)) != lineOf((std::max)(caret_, anchor_))))
+            indentSelection(shift);
+        else
+            insert("    ");
         return true;
+    case KeyCode::Z:
+        if (ctrl)
+        {
+            shift ? redo() : undo();
+            return true;
+        }
+        break;
+    case KeyCode::Y:
+        if (ctrl)
+        {
+            redo();
+            return true;
+        }
+        break;
     case KeyCode::Escape:
         if (context())
             context()->setFocus(nullptr);

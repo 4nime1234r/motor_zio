@@ -97,6 +97,7 @@ add_library(engine STATIC
     src/ui/GdiFont.cpp
     src/ui/ScaledFont.cpp
     src/ui/IconGrid.cpp
+    src/ui/Syntax.cpp
     src/ui/Text.cpp
     src/ui/Tree.cpp
     src/ui/Viewport.cpp

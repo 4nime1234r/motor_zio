@@ -15,6 +15,7 @@ set(ZIO_TESTS
     AudioTest
     Graphics2DTest
     TrustListTest
+    SyntaxTest
     PatchTest
     NetworkTest
 )
@@ -39,6 +40,14 @@ target_compile_definitions(RenderTest PRIVATE ZIO_SOURCE_DIR="${CMAKE_CURRENT_SO
 target_compile_options(RenderTest PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
 add_test(NAME RenderTest COMMAND RenderTest)
 set_tests_properties(RenderTest PROPERTIES SKIP_RETURN_CODE 77)
+
+if(WIN32)
+    add_executable(CodePanelTest CodePanelTest.cpp ../tools/zio_editor/src/ui/CodePanel.cpp)
+    target_include_directories(CodePanelTest PRIVATE ../tools/zio_editor/src ../src)
+    target_link_libraries(CodePanelTest PRIVATE zio::engine)
+    target_compile_options(CodePanelTest PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
+    add_test(NAME CodePanelTest COMMAND CodePanelTest)
+endif()
 
 add_executable(AssetFilesTest AssetFilesTest.cpp
     ../tools/zio_editor/src/core/AssetFiles.cpp

@@ -53,6 +53,8 @@ Zio tiene dos lenguajes de scripts, C++ y C#.
 
 **Compilar.** No hay que hacer nada: el editor compila cuando guardas un script y antes de Jugar, y recarga los scripts sin reiniciar. Los errores salen en el panel Salida. También puedes compilar a mano en Proyecto > Compilar scripts.
 
+**Editor integrado.** Al abrir un script se edita en la pestaña **Código**, con colores, números de línea, sangrado automático y deshacer. Los errores de compilación salen marcados en su línea.
+
 **Cualquier editor.** El proyecto incluye la configuración para VS Code, clangd, Visual Studio y Rider (`.clangd`, `.vscode` y `Scripts.csproj`). Proyecto > Abrir proyecto en el editor de código lo abre, y Proyecto > Elegir editor de código te deja usar el programa que prefieras.
 
 **Herramientas.** C++ usa el compilador de Visual Studio Build Tools y C# usa el SDK de .NET 8 o superior. Si falta alguno, el editor ofrece instalarlo con un clic. Las cabeceras del motor van dentro del propio editor, así que no hay carpetas extra ni CMake.
