@@ -31,6 +31,7 @@ namespace
 
 constexpr int kAtlasSize = 1024;
 constexpr int kPadding   = 2;
+constexpr double kContrast = 1.2;
 
 class GdiFont final : public AtlasFont
 {
@@ -43,7 +44,7 @@ public:
 
         const std::wstring wideFamily(family.begin(), family.end());
         font_ = CreateFontW(-static_cast<int>(std::lround(sizePx)), 0, 0, 0, bold ? FW_SEMIBOLD : FW_NORMAL, FALSE, FALSE, FALSE,
-                            DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY,
+                            DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_NATURAL_QUALITY,
                             DEFAULT_PITCH | FF_DONTCARE, wideFamily.c_str());
         if (!font_)
             return;
@@ -71,6 +72,8 @@ public:
         SetTextColor(dc_, RGB(255, 255, 255));
 
         atlas_.assign(static_cast<std::size_t>(kAtlasSize) * kAtlasSize * 4, 0);
+        for (int i = 0; i < 256; ++i)
+            coverage_[i] = static_cast<std::uint8_t>(std::lround(std::pow(i / 255.0, kContrast) * 255.0));
         ready_ = true;
 
         for (char32_t c = 32; c < 127; ++c)
@@ -228,7 +231,7 @@ private:
             for (int x = 0; x < cellWidth; ++x)
             {
                 const std::uint8_t* pixel = source + (static_cast<std::size_t>(y) * bitmapWidth_ + x) * 4;
-                const std::uint8_t alpha  = (std::max)({pixel[0], pixel[1], pixel[2]});
+                const std::uint8_t alpha  = coverage_[(pixel[0] + pixel[1] + pixel[2]) / 3];
                 std::uint8_t* target =
                     atlas_.data() + (static_cast<std::size_t>(penY_ + y) * kAtlasSize + (penX_ + x)) * 4;
                 target[0] = 255;
@@ -271,6 +274,7 @@ private:
     void* bits_        = nullptr;
 
     std::vector<std::uint8_t> atlas_;
+    std::uint8_t coverage_[256]{};
     std::unordered_map<char32_t, Entry> glyphs_;
     render::TextureHandle texture_ = render::kInvalidHandle;
     std::vector<render::TextureHandle> retired_;

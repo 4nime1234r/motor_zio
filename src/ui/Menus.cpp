@@ -14,6 +14,7 @@ namespace
 
 constexpr float kCheckColumn = 28.f;
 constexpr float kArrowColumn = 22.f;
+constexpr float kSubmenuColumn = 40.f;
 
 }
 
@@ -54,7 +55,7 @@ Vec2 PopupMenu::contentMinSize() const
             height += separatorHeight();
             continue;
         }
-        float w = kCheckColumn + f.textWidth(item.text) + kArrowColumn;
+        float w = kCheckColumn + f.textWidth(item.text) + (item.submenu.empty() ? kArrowColumn : kSubmenuColumn);
         if (!item.shortcut.empty())
             w += 24.f + f.textWidth(item.shortcut);
         width = (std::max)(width, w);
