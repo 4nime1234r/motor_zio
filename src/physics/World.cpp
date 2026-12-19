@@ -129,6 +129,23 @@ struct World::Impl
     Shape worldShapeOf(const BodyData& body) const { return physics::translated(body.localShape, body.position); }
 };
 
+namespace
+{
+
+AABB boundsOf(const Shape& shape)
+{
+    AABB box;
+    if (const auto* circle = std::get_if<Circle>(&shape))
+        box = {circle->center - math::Vec2{circle->radius, circle->radius},
+               circle->center + math::Vec2{circle->radius, circle->radius}};
+    else
+        box = std::get<AABB>(shape);
+    const math::Vec2 margin = box.halfExtents() * 0.1f;
+    return {box.min - margin, box.max + margin};
+}
+
+}
+
 World::World() : impl_(std::make_unique<Impl>()) {}
 World::~World() = default;
 
@@ -235,38 +252,56 @@ void World::step(float dt)
         body.position += body.velocity * dt;
     }
 
-    std::vector<BodyHandle> handles;
-    handles.reserve(impl_->bodies.size());
+    std::vector<std::pair<BodyHandle, BodyData*>> list;
+    list.reserve(impl_->bodies.size());
     for (auto& [handle, body] : impl_->bodies)
-        handles.push_back(handle);
+        list.emplace_back(handle, &body);
 
-    for (std::size_t i = 0; i < handles.size(); ++i)
+    std::vector<AABB> boxes(list.size());
+    std::vector<std::pair<float, std::uint32_t>> order(list.size());
+    for (std::size_t i = 0; i < list.size(); ++i)
     {
-        BodyData& a = impl_->bodies.at(handles[i]);
-        for (std::size_t j = i + 1; j < handles.size(); ++j)
+        boxes[i] = boundsOf(impl_->worldShapeOf(*list[i].second));
+        order[i] = {boxes[i].min.x, static_cast<std::uint32_t>(i)};
+    }
+    std::sort(order.begin(), order.end());
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> pairs;
+    for (std::size_t first = 0; first < order.size(); ++first)
+    {
+        const std::uint32_t one = order[first].second;
+        for (std::size_t next = first + 1; next < order.size() && order[next].first <= boxes[one].max.x; ++next)
         {
-            BodyData& b = impl_->bodies.at(handles[j]);
-            if ((a.layer & b.mask) == 0 || (b.layer & a.mask) == 0)
-                continue;
-            if (!a.trigger && !b.trigger && a.type != BodyType::Dynamic && b.type != BodyType::Dynamic)
-                continue;
-
-            const Manifold manifold = testShapes(impl_->worldShapeOf(a), impl_->worldShapeOf(b));
-            if (!manifold.colliding)
-                continue;
-            if (a.trigger || b.trigger)
-            {
-                if (a.trigger)
-                    impl_->stepOverlaps.insert({handles[i], handles[j]});
-                else
-                    impl_->stepOverlaps.insert({handles[j], handles[i]});
-                continue;
-            }
-
-            resolveCollision(a, b, manifold);
-            impl_->contacts.push_back(Contact{handles[i], handles[j], manifold.normal, manifold.penetration});
+            const std::uint32_t other = order[next].second;
+            if (boxes[one].overlaps(boxes[other]))
+                pairs.emplace_back((std::min)(one, other), (std::max)(one, other));
         }
     }
+    std::sort(pairs.begin(), pairs.end());
+
+    for (const auto& [i, j] : pairs)
+    {
+        BodyData& a = *list[i].second;
+        BodyData& b = *list[j].second;
+        if ((a.layer & b.mask) == 0 || (b.layer & a.mask) == 0)
+            continue;
+        if (!a.trigger && !b.trigger && a.type != BodyType::Dynamic && b.type != BodyType::Dynamic)
+            continue;
+
+        const Manifold manifold = testShapes(impl_->worldShapeOf(a), impl_->worldShapeOf(b));
+        if (!manifold.colliding)
+            continue;
+        if (a.trigger || b.trigger)
+        {
+            if (a.trigger)
+                impl_->stepOverlaps.insert({list[i].first, list[j].first});
+            else
+                impl_->stepOverlaps.insert({list[j].first, list[i].first});
+            continue;
+        }
+
+        resolveCollision(a, b, manifold);
+        impl_->contacts.push_back(Contact{list[i].first, list[j].first, manifold.normal, manifold.penetration});
+        }
 
     for (int iteration = 0; iteration < 4; ++iteration)
         impl_->solveJoints();

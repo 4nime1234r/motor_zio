@@ -113,6 +113,21 @@ std::unordered_map<std::uint64_t, MeshBuffer>& meshBuffers()
     return *buffers;
 }
 
+struct PartBounds
+{
+    std::size_t first = 0;
+    std::size_t count = 0;
+    std::size_t total = 0;
+    math::Vec3 mid;
+    float radius = 0.f;
+};
+
+std::unordered_map<std::uint64_t, std::vector<PartBounds>>& meshBounds()
+{
+    static auto* bounds = new std::unordered_map<std::uint64_t, std::vector<PartBounds>>();
+    return *bounds;
+}
+
 float materialFlags(const MeshStyle& style)
 {
     float flags = 0.f;
@@ -1042,15 +1057,32 @@ struct Renderer3D::Impl
         const std::size_t end = std::min(verts.size(), cmd.first + cmd.count);
         if (cmd.first >= end)
             return;
-        math::Vec3 lo = verts[cmd.first].position, hi = lo;
-        for (std::size_t i = cmd.first; i < end; ++i)
+        const bool keep = !cmd.mesh->dynamic && cmd.mesh->gpu.value != 0;
+        const PartBounds* known = nullptr;
+        if (keep)
+            if (const auto found = meshBounds().find(cmd.mesh->gpu.value); found != meshBounds().end())
+                for (const PartBounds& part : found->second)
+                    if (part.first == cmd.first && part.count == cmd.count && part.total == verts.size())
+                        known = &part;
+        PartBounds part{cmd.first, cmd.count, verts.size(), {}, 0.f};
+        if (known)
+            part = *known;
+        else
         {
-            const math::Vec3& p = verts[i].position;
-            lo = {std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z)};
-            hi = {std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z)};
+            math::Vec3 lo = verts[cmd.first].position, hi = lo;
+            for (std::size_t i = cmd.first; i < end; ++i)
+            {
+                const math::Vec3& p = verts[i].position;
+                lo = {std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z)};
+                hi = {std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z)};
+            }
+            part.mid    = (lo + hi) * 0.5f;
+            part.radius = (hi - part.mid).length();
+            if (keep)
+                meshBounds()[cmd.mesh->gpu.value].push_back(part);
         }
-        const math::Vec3 mid = (lo + hi) * 0.5f;
-        const float localR   = (hi - mid).length();
+        const math::Vec3 mid = part.mid;
+        const float localR   = part.radius;
         const float(&w)[4][4] = cmd.world.m;
         float sx = 0.f, sy = 0.f, sz = 0.f;
         for (int c = 0; c < 3; ++c)
@@ -1199,6 +1231,7 @@ std::size_t Renderer3D::instancedLastFrame() const
 
 void Renderer3D::releaseMeshBuffers(std::uint64_t id)
 {
+    meshBounds().erase(id);
     auto& buffers = meshBuffers();
     for (auto* map : {&buffers, &skinBuffers()})
     {

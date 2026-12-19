@@ -157,7 +157,17 @@ void Node3D::removeAllChildren()
 
 math::Mat4 Node3D::localMatrix() const
 {
-    return math::Mat4::translation(position_) * math::Mat4::rotation(rotation_) * math::Mat4::scale(scale_);
+    math::Mat4 result = math::Mat4::rotation(rotation_);
+    for (int row = 0; row < 3; ++row)
+    {
+        result.m[row][0] *= scale_.x;
+        result.m[row][1] *= scale_.y;
+        result.m[row][2] *= scale_.z;
+    }
+    result.m[0][3] = position_.x;
+    result.m[1][3] = position_.y;
+    result.m[2][3] = position_.z;
+    return result;
 }
 
 void Node3D::updateWorldMatrix(const math::Mat4& parentWorld)

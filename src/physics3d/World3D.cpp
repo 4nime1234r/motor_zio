@@ -266,113 +266,123 @@ struct World3D::Impl
             if (bodies[i].alive)
                 boxes[i] = detail::computeAabb(bodies[i].shape, poseOf(bodies[i]));
 
+        std::vector<std::pair<float, std::uint32_t>> order;
+        order.reserve(count);
         for (std::size_t i = 0; i < count; ++i)
+            if (bodies[i].alive)
+                order.emplace_back(boxes[i].min.x, static_cast<std::uint32_t>(i));
+        std::sort(order.begin(), order.end());
+        std::vector<std::pair<std::uint32_t, std::uint32_t>> pairs;
+        for (std::size_t first = 0; first < order.size(); ++first)
         {
-            if (!bodies[i].alive)
-                continue;
-            for (std::size_t j = i + 1; j < count; ++j)
+            const std::uint32_t one = order[first].second;
+            for (std::size_t next = first + 1; next < order.size() && order[next].first <= boxes[one].max.x; ++next)
             {
-                if (!bodies[j].alive)
-                    continue;
-                Body& a = bodies[i];
-                Body& b = bodies[j];
-                if (!allowed(a, b))
-                    continue;
-                if (!boxes[i].overlaps(boxes[j]))
-                    continue;
-                if (a.trigger || b.trigger)
-                {
-                    detail::Manifold probe;
-                    if (detail::collide(a.shape, poseOf(a), b.shape, poseOf(b), probe))
-                    {
-                        if (a.trigger)
-                            stepOverlaps.insert({static_cast<BodyHandle>(i + 1), static_cast<BodyHandle>(j + 1)});
-                        else
-                            stepOverlaps.insert({static_cast<BodyHandle>(j + 1), static_cast<BodyHandle>(i + 1)});
-                    }
-                    continue;
-                }
-                if (a.invMass == 0.f && b.invMass == 0.f)
-                    continue;
-
-                detail::Manifold manifold;
-                if (!detail::collide(a.shape, poseOf(a), b.shape, poseOf(b), manifold))
-                    continue;
-
-                for (int k = 0; k < manifold.count; ++k)
-                {
-                    const detail::ContactPoint& cp = manifold.points[k];
-
-                    Constraint c;
-                    c.a        = static_cast<int>(i);
-                    c.b        = static_cast<int>(j);
-                    c.normal   = manifold.normal;
-                    c.rA       = cp.point - a.position;
-                    c.rB       = cp.point - b.position;
-                    c.friction = std::sqrt(a.friction * b.friction);
-                    tangentBasis(c.normal, c.tangent1, c.tangent2);
-                    c.normalMass   = effectiveMass(a, b, c.rA, c.rB, c.normal);
-                    c.tangent1Mass = effectiveMass(a, b, c.rA, c.rB, c.tangent1);
-                    c.tangent2Mass = effectiveMass(a, b, c.rA, c.rB, c.tangent2);
-
-                    const float closing = (pointVelocity(b, c.rB) - pointVelocity(a, c.rA)).dot(c.normal);
-                    float restitutionBias = 0.f;
-                    if (closing < -kRestitutionThreshold)
-                        restitutionBias = -std::max(a.restitution, b.restitution) * closing;
-                    const float separation = std::max(cp.penetration - kSlop, 0.f);
-                    c.bias                 = std::max(kBaumgarte / dt * separation, restitutionBias);
-                    constraints.push_back(c);
-
-                    Contact contact;
-                    contact.a           = static_cast<BodyHandle>(i + 1);
-                    contact.b           = static_cast<BodyHandle>(j + 1);
-                    contact.point       = cp.point;
-                    contact.normal      = manifold.normal;
-                    contact.penetration = cp.penetration;
-                    contacts.push_back(contact);
-                }
+                const std::uint32_t other = order[next].second;
+                if (boxes[one].overlaps(boxes[other]))
+                    pairs.emplace_back((std::min)(one, other), (std::max)(one, other));
             }
         }
-    }
+        std::sort(pairs.begin(), pairs.end());
 
-    float stepDt = kFixedStep;
-
-    void solve()
-    {
-        for (int iteration = 0; iteration < kIterations; ++iteration)
+        for (const auto& [i, j] : pairs)
         {
-            solveJoints(stepDt);
-            for (Constraint& c : constraints)
+            Body& a = bodies[i];
+            Body& b = bodies[j];
+            if (!allowed(a, b))
+                continue;
+            if (a.trigger || b.trigger)
             {
-                Body& a = bodies[static_cast<std::size_t>(c.a)];
-                Body& b = bodies[static_cast<std::size_t>(c.b)];
-
-                Vec3 relative = pointVelocity(b, c.rB) - pointVelocity(a, c.rA);
-
-                const float vt1       = relative.dot(c.tangent1);
-                float lambda1         = -vt1 * c.tangent1Mass;
-                const float maxFriction = c.friction * c.accNormal;
-                const float newT1     = std::clamp(c.accTangent1 + lambda1, -maxFriction, maxFriction);
-                lambda1               = newT1 - c.accTangent1;
-                c.accTangent1         = newT1;
-                applyImpulseAt(a, b, c.rA, c.rB, c.tangent1 * lambda1);
-
-                relative              = pointVelocity(b, c.rB) - pointVelocity(a, c.rA);
-                const float vt2       = relative.dot(c.tangent2);
-                float lambda2         = -vt2 * c.tangent2Mass;
-                const float newT2     = std::clamp(c.accTangent2 + lambda2, -maxFriction, maxFriction);
-                lambda2               = newT2 - c.accTangent2;
-                c.accTangent2         = newT2;
-                applyImpulseAt(a, b, c.rA, c.rB, c.tangent2 * lambda2);
-
-                relative            = pointVelocity(b, c.rB) - pointVelocity(a, c.rA);
-                const float vn      = relative.dot(c.normal);
-                float lambda        = c.normalMass * (c.bias - vn);
-                const float newNormal = std::max(c.accNormal + lambda, 0.f);
-                lambda              = newNormal - c.accNormal;
-                c.accNormal         = newNormal;
-                applyImpulseAt(a, b, c.rA, c.rB, c.normal * lambda);
+                detail::Manifold probe;
+                if (detail::collide(a.shape, poseOf(a), b.shape, poseOf(b), probe))
+                {
+                    if (a.trigger)
+                        stepOverlaps.insert({static_cast<BodyHandle>(i + 1), static_cast<BodyHandle>(j + 1)});
+                    else
+                        stepOverlaps.insert({static_cast<BodyHandle>(j + 1), static_cast<BodyHandle>(i + 1)});
+                }
+                continue;
             }
+            if (a.invMass == 0.f && b.invMass == 0.f)
+                continue;
+
+            detail::Manifold manifold;
+            if (!detail::collide(a.shape, poseOf(a), b.shape, poseOf(b), manifold))
+                continue;
+
+            for (int k = 0; k < manifold.count; ++k)
+            {
+                const detail::ContactPoint& cp = manifold.points[k];
+
+                Constraint c;
+                c.a        = static_cast<int>(i);
+                c.b        = static_cast<int>(j);
+                c.normal   = manifold.normal;
+                c.rA       = cp.point - a.position;
+                c.rB       = cp.point - b.position;
+                c.friction = std::sqrt(a.friction * b.friction);
+                tangentBasis(c.normal, c.tangent1, c.tangent2);
+                c.normalMass   = effectiveMass(a, b, c.rA, c.rB, c.normal);
+                c.tangent1Mass = effectiveMass(a, b, c.rA, c.rB, c.tangent1);
+                c.tangent2Mass = effectiveMass(a, b, c.rA, c.rB, c.tangent2);
+
+                const float closing = (pointVelocity(b, c.rB) - pointVelocity(a, c.rA)).dot(c.normal);
+                float restitutionBias = 0.f;
+                if (closing < -kRestitutionThreshold)
+                    restitutionBias = -std::max(a.restitution, b.restitution) * closing;
+                const float separation = std::max(cp.penetration - kSlop, 0.f);
+                c.bias                 = std::max(kBaumgarte / dt * separation, restitutionBias);
+                constraints.push_back(c);
+
+                Contact contact;
+                contact.a           = static_cast<BodyHandle>(i + 1);
+                contact.b           = static_cast<BodyHandle>(j + 1);
+                contact.point       = cp.point;
+                contact.normal      = manifold.normal;
+                contact.penetration = cp.penetration;
+                contacts.push_back(contact);
+            }
+        }
+}
+
+float stepDt = kFixedStep;
+
+void solve()
+{
+    for (int iteration = 0; iteration < kIterations; ++iteration)
+    {
+        solveJoints(stepDt);
+        for (Constraint& c : constraints)
+        {
+            Body& a = bodies[static_cast<std::size_t>(c.a)];
+            Body& b = bodies[static_cast<std::size_t>(c.b)];
+
+            Vec3 relative = pointVelocity(b, c.rB) - pointVelocity(a, c.rA);
+
+            const float vt1       = relative.dot(c.tangent1);
+            float lambda1         = -vt1 * c.tangent1Mass;
+            const float maxFriction = c.friction * c.accNormal;
+            const float newT1     = std::clamp(c.accTangent1 + lambda1, -maxFriction, maxFriction);
+            lambda1               = newT1 - c.accTangent1;
+            c.accTangent1         = newT1;
+            applyImpulseAt(a, b, c.rA, c.rB, c.tangent1 * lambda1);
+
+            relative              = pointVelocity(b, c.rB) - pointVelocity(a, c.rA);
+            const float vt2       = relative.dot(c.tangent2);
+            float lambda2         = -vt2 * c.tangent2Mass;
+            const float newT2     = std::clamp(c.accTangent2 + lambda2, -maxFriction, maxFriction);
+            lambda2               = newT2 - c.accTangent2;
+            c.accTangent2         = newT2;
+            applyImpulseAt(a, b, c.rA, c.rB, c.tangent2 * lambda2);
+
+            relative            = pointVelocity(b, c.rB) - pointVelocity(a, c.rA);
+            const float vn      = relative.dot(c.normal);
+            float lambda        = c.normalMass * (c.bias - vn);
+            const float newNormal = std::max(c.accNormal + lambda, 0.f);
+            lambda              = newNormal - c.accNormal;
+            c.accNormal         = newNormal;
+            applyImpulseAt(a, b, c.rA, c.rB, c.normal * lambda);
+        }
         }
     }
 

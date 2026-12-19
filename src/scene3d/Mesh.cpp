@@ -5,7 +5,9 @@
 #include <charconv>
 #include <filesystem>
 #include <fstream>
+#include <mutex>
 #include <sstream>
+#include <unordered_map>
 
 #include "scene3d/Gltf.h"
 
@@ -192,10 +194,61 @@ std::shared_ptr<Mesh> Mesh::loadObj(const std::string& path, std::string* error)
     return mesh;
 }
 
+namespace
+{
+
+std::shared_ptr<Mesh> loadSource(std::string_view source, std::string* error);
+
+std::string cacheKey(std::string_view source)
+{
+    std::string key(source);
+    if (source == "cube" || source.starts_with("cube:"))
+        return key;
+    std::error_code ec;
+    const std::filesystem::path file = std::filesystem::absolute(std::filesystem::path(key), ec);
+    const auto time                  = std::filesystem::last_write_time(file, ec);
+    if (ec)
+        return {};
+    const auto size = std::filesystem::file_size(file, ec);
+    if (ec)
+        return {};
+    const std::u8string full = file.generic_u8string();
+    return std::string(full.begin(), full.end()) + "|" + std::to_string(time.time_since_epoch().count()) + "|" +
+           std::to_string(size);
+}
+
+}
+
 std::shared_ptr<Mesh> Mesh::fromSource(std::string_view source, std::string* error)
 {
+    static std::mutex mutex;
+    static std::unordered_map<std::string, std::weak_ptr<Mesh>> cache;
+    const std::string key = cacheKey(source);
+    if (!key.empty())
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        const auto found = cache.find(key);
+        if (found != cache.end())
+            if (auto mesh = found->second.lock())
+                return mesh;
+    }
+    auto mesh = loadSource(source, error);
+    if (mesh && !key.empty())
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        std::erase_if(cache, [](const auto& entry) { return entry.second.expired(); });
+        cache[key] = mesh;
+    }
+    return mesh;
+}
+
+namespace
+{
+
+std::shared_ptr<Mesh> loadSource(std::string_view source, std::string* error)
+{
     if (source == "cube")
-        return cube();
+        return Mesh::cube();
     if (source.starts_with("cube:"))
     {
         float size = 0.f;
@@ -204,7 +257,7 @@ std::shared_ptr<Mesh> Mesh::fromSource(std::string_view source, std::string* err
             setError(error, "bad cube size in \"" + std::string(source) + "\"");
             return nullptr;
         }
-        return cube(size);
+        return Mesh::cube(size);
     }
     if (source.empty())
     {
@@ -215,8 +268,10 @@ std::shared_ptr<Mesh> Mesh::fromSource(std::string_view source, std::string* err
     std::string ext = std::filesystem::path(path).extension().string();
     std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     if (ext == ".gltf" || ext == ".glb")
-        return loadGltf(path, error);
-    return loadObj(path, error);
+        return Mesh::loadGltf(path, error);
+    return Mesh::loadObj(path, error);
+}
+
 }
 
 }
