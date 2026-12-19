@@ -125,6 +125,21 @@ void DockSpace::movePanel(const std::string& id, DockSide side)
     dirty_      = true;
 }
 
+void DockSpace::showPanel(const std::string& id)
+{
+    const Entry* entry = find(id);
+    if (!entry || !entry->raw)
+        return;
+    for (Widget* child = entry->raw; child->parent() && child != this; child = child->parent())
+        if (auto* tabs = dynamic_cast<TabContainer*>(child->parent()))
+            for (std::size_t i = 0; i < tabs->children().size(); ++i)
+                if (tabs->children()[i].get() == child)
+                {
+                    tabs->setCurrent(i);
+                    return;
+                }
+}
+
 bool DockSpace::hasPanel(const std::string& id) const
 {
     return find(id) != nullptr;

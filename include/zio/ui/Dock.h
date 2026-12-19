@@ -49,6 +49,7 @@ public:
     Widget* addPanel(std::string id, std::string title, std::unique_ptr<Widget> content, DockSide side);
     void movePanel(const std::string& id, DockSide side);
     bool hasPanel(const std::string& id) const;
+    void showPanel(const std::string& id);
     DockSide sideOf(const std::string& id) const;
     Widget* panelContent(const std::string& id) const;
     std::vector<std::string> panelIds() const;

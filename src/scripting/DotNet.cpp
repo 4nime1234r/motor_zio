@@ -1170,7 +1170,7 @@ bool DotNetRuntime::buildScripts(const fs::path& projectDir, const std::function
     SetHandleInformation(readPipe, HANDLE_FLAG_INHERIT, 0);
 
     std::wstring command = quoted(findDotnet()) + L" build " + quoted(projectDir / "Scripts.csproj") +
-                           (debug ? L" -c Debug -p:DebugType=portable -p:Optimize=false -o " : L" -c Release -o ") +
+                           (debug ? L" -c Debug -p:DebugType=portable -p:Optimize=false -o " : L" -c Release -p:DebugType=portable -o ") +
                            quoted(projectDir / ".zio" / (debug ? "csharp-debug" : "bin")) + L" --nologo -v q -nodeReuse:false";
     STARTUPINFOW startup{};
     startup.cb         = sizeof(startup);

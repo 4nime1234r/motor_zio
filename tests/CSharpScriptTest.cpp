@@ -141,7 +141,7 @@ int main()
           "OnStart y OnUpdate mueven el nodo");
     scene.update(0.5f);
     check(near(node->position().x, 2.f), "OnUpdate se repite");
-    check(contains(scripting::DotNetRuntime::takeLog(), "boom"), "una excepcion en un script se registra");
+    check(contains(scripting::DotNetRuntime::takeLog(), "Mover.cs(13): error NET en OnUpdate de Roto"), "una excepcion en un script se registra con archivo y linea");
     scene.update(0.5f);
     check(near(node->position().x, 2.5f), "una excepcion en un script no detiene a los demas");
 

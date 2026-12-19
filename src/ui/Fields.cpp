@@ -443,6 +443,20 @@ void TextEdit::setText(std::string text)
     scrollX_ = 0.f;
 }
 
+void TextEdit::replaceAll(std::string text)
+{
+    text.erase(std::remove(text.begin(), text.end(), '\r'), text.end());
+    if (readOnly_ || text == text_)
+        return;
+    remember(false);
+    text_     = std::move(text);
+    typingAt_ = std::string::npos;
+    rebuildLines();
+    caret_  = (std::min)(caret_, text_.size());
+    anchor_ = caret_;
+    changed();
+}
+
 void TextEdit::restartBlink()
 {
     blinkBase_ = context() ? context()->time() : 0.0;

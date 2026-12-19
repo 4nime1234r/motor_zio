@@ -87,7 +87,7 @@ fs::path layoutSettingsPath()
 }
 
 EditorApp::EditorApp()
-    : viewport_(context_), hierarchy_(*this), inspector_(*this), files_(*this), output_(*this), performance_(*this), code_(*this), debug_(*this, code_)
+    : viewport_(context_), hierarchy_(*this), inspector_(*this), files_(*this), output_(*this), performance_(*this), code_(*this), debug_(*this, code_), errors_(*this, code_)
 {
 }
 
@@ -330,6 +330,7 @@ void EditorApp::flushBuildLines()
         {
             diagnostics_.push_back(*diagnostic);
             code_.addDiagnostic(*diagnostic);
+            errors_.add(*diagnostic);
         }
         const std::size_t bracket = line.rfind(" [");
         if (bracket != std::string::npos && line.find(".csproj]") != std::string::npos)
@@ -422,6 +423,7 @@ void EditorApp::buildScripts(bool thenPlay, bool automatic, bool force)
     seenBuildLines_.clear();
     diagnostics_.clear();
     code_.clearDiagnostics();
+    errors_.clear();
     jobs_ = std::move(jobs);
     std::string names;
     for (const BuildJob& job : jobs_)
@@ -469,6 +471,8 @@ void EditorApp::buildScripts(bool thenPlay, bool automatic, bool force)
                 }
             }
             jobs_.clear();
+            if (!allOk && !errors_.empty())
+                dock_->showPanel("errores");
             const bool play = playAfterBuild_;
             playAfterBuild_ = false;
             if (play)
@@ -1056,6 +1060,9 @@ void EditorApp::buildUi()
     dock_->addPanel("archivos", "Sistema de archivos", files_.build(), zio::ui::DockSide::Left);
     dock_->addPanel("inspector", "Inspector", inspector_.build(), zio::ui::DockSide::Right);
     dock_->addPanel("salida", "Salida", output_.build(), zio::ui::DockSide::Bottom);
+    dock_->addPanel("errores", "Errores", errors_.build(), zio::ui::DockSide::Bottom);
+    errors_.setOnShowLine(
+        [this](const fs::path& file, std::size_t line, std::size_t column) { openAtLine(file, line, column); });
     dock_->addPanel("rendimiento", "Rendimiento", performance_.build(), zio::ui::DockSide::Bottom);
     dock_->addPanel("depurador", "Depurador", debug_.build(), zio::ui::DockSide::Bottom);
     debug_.setOnShowLine([this](const fs::path& file, std::size_t line) { openScript(file, line, 1); });
@@ -1321,7 +1328,17 @@ void EditorApp::onBeforeTick(float dt)
     flushBuildLines();
     pollScripts(realDt_);
     for (const std::string& line : zio::scripting::DotNetRuntime::takeLog())
-        log(line, line.rfind("[error]", 0) == 0);
+    {
+        const bool isError = line.rfind("[error]", 0) == 0;
+        log(line, isError);
+        const auto diagnostic = isError ? zio::ui::parseDiagnostic(std::string_view(line).substr(8)) : std::nullopt;
+        if (diagnostic && errors_.add(*diagnostic))
+        {
+            code_.addDiagnostic(*diagnostic);
+            dock_->showPanel("errores");
+        }
+    }
+    errors_.refresh();
     refreshStatus();
 
     if (!context_.playing())
@@ -1644,6 +1661,7 @@ void EditorApp::startExport(ExportRequest request)
     seenBuildLines_.clear();
     diagnostics_.clear();
     code_.clearDiagnostics();
+    errors_.clear();
     log("Exportando el juego a " + exportRequest_.outputDir.string() + "...");
     zio::jobs::JobSystem::instance().enqueue(
         [this]() {

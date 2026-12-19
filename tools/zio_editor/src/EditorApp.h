@@ -15,6 +15,7 @@
 #include "ui/Accessibility.h"
 #include "ui/CodePanel.h"
 #include "ui/DebugPanel.h"
+#include "ui/ErrorsPanel.h"
 #include "ui/Panels.h"
 #include "ui/ToolButton.h"
 #include "ui/ViewportController.h"
@@ -114,6 +115,7 @@ private:
     PerformancePanel performance_;
     CodePanel code_;
     DebugPanel debug_;
+    ErrorsPanel errors_;
     zio::ui::TabContainer* centerTabs_ = nullptr;
 
     zio::ui::DockSpace* dock_       = nullptr;

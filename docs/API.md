@@ -2650,6 +2650,7 @@ class DockSpace final : public Widget
     Widget* addPanel(std::string id, std::string title, std::unique_ptr<Widget> content, DockSide side);
     void movePanel(const std::string& id, DockSide side);
     bool hasPanel(const std::string& id) const;
+    void showPanel(const std::string& id);
     DockSide sideOf(const std::string& id) const;
     Widget* panelContent(const std::string& id) const;
     std::vector<std::string> panelIds() const;
@@ -2720,6 +2721,7 @@ class TextEdit final : public Widget
 {
     TextEdit();
     void setText(std::string text);
+    void replaceAll(std::string text);
     const std::string& text() const { return text_; }
     void setReadOnly(bool readOnly) { readOnly_ = readOnly; }
     void setOnChanged(std::function<void(const std::string&)> callback) { onChanged_ = std::move(callback); }
@@ -3405,6 +3407,7 @@ class NativeScripts
     static NativeScripts& instance();
     static bool toolchainAvailable(std::string* problem = nullptr);
     static bool installToolchain(std::string* error = nullptr);
+    static std::filesystem::path debugDllPath(const std::filesystem::path& projectDir);
     static std::filesystem::path scriptsDllPath(const std::filesystem::path& projectDir);
     static void prepareProject(const std::filesystem::path& projectDir);
     static bool buildScripts(const std::filesystem::path& projectDir, const std::function<void(const std::string&)>& onLine,

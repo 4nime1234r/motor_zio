@@ -180,6 +180,36 @@ void CodePanel::rebuildList()
     hint_->setVisible(!any);
 }
 
+bool CodePanel::textOf(const fs::path& path, std::string& text) const
+{
+    std::error_code ec;
+    for (const auto& document : documents_)
+        if (document->dirty && fs::equivalent(document->path, path, ec))
+        {
+            text = document->edit->text();
+            return true;
+        }
+    std::ifstream in(path, std::ios::binary);
+    if (!in)
+        return false;
+    text.assign(std::istreambuf_iterator<char>(in), {});
+    if (text.starts_with("\xEF\xBB\xBF"))
+        text.erase(0, 3);
+    std::erase(text, '\r');
+    return text.size() <= 4 * 1024 * 1024;
+}
+
+bool CodePanel::replaceText(const fs::path& path, const std::string& text)
+{
+    if (!open(path))
+        return false;
+    Document& document = *documents_[current_];
+    if (!document.dirty && !load(document))
+        return false;
+    document.edit->replaceAll(text);
+    return save(document);
+}
+
 bool CodePanel::saveCurrent()
 {
     return current_ < documents_.size() ? save(*documents_[current_]) : true;

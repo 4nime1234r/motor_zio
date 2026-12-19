@@ -26,6 +26,8 @@ public:
 
     bool open(const std::filesystem::path& path, std::size_t line = 0, std::size_t column = 1);
     bool saveCurrent();
+    bool textOf(const std::filesystem::path& path, std::string& text) const;
+    bool replaceText(const std::filesystem::path& path, const std::string& text);
     bool saveAll();
     void discardAll();
     bool dirty() const;

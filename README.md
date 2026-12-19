@@ -75,6 +75,8 @@ end
 return Girar
 ```
 
+**Errores.** La pestaña **Errores** dice qué pasa, en qué archivo y línea y si salió al compilar o al ejecutar, con **Ir al error** y, cuando se sabe cómo, **Arreglar**: punto y coma, llave, paréntesis, `end` o `then` que faltan, nombres mal escritos y `using` o `#include` olvidados. En C++ solo se recogen los errores de compilación; para los fallos al ejecutar está el depurador.
+
 **Herramientas.** C++ usa el compilador de Visual Studio Build Tools y C# usa el SDK de .NET 8 o superior. Si falta alguno, el editor ofrece instalarlo con un clic. Las cabeceras del motor van dentro del propio editor, así que no hay carpetas extra ni CMake.
 
 ## Exportar, importar y jugar

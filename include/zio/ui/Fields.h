@@ -86,6 +86,7 @@ public:
     TextEdit();
 
     void setText(std::string text);
+    void replaceAll(std::string text);
     const std::string& text() const { return text_; }
     void setReadOnly(bool readOnly) { readOnly_ = readOnly; }
     void setOnChanged(std::function<void(const std::string&)> callback) { onChanged_ = std::move(callback); }

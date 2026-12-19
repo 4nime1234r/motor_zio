@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
@@ -57,9 +58,11 @@ public static unsafe class Bridge
             }
 
             context = new ScriptContext();
-            Assembly assembly = File.Exists(Path.ChangeExtension(path, ".pdb"))
+            string symbols = Path.ChangeExtension(path, ".pdb");
+            Assembly assembly = path.Contains("csharp-debug")
                 ? context.LoadFromAssemblyPath(Path.GetFullPath(path))
-                : context.LoadFromStream(new MemoryStream(File.ReadAllBytes(path)));
+                : context.LoadFromStream(new MemoryStream(File.ReadAllBytes(path)),
+                    File.Exists(symbols) ? new MemoryStream(File.ReadAllBytes(symbols)) : null);
             foreach (Type type in assembly.GetTypes())
             {
                 if (!type.IsAbstract && typeof(Script).IsAssignableFrom(type) && type.GetConstructor(Type.EmptyTypes) != null)
@@ -160,8 +163,26 @@ public static unsafe class Bridge
         catch (Exception e)
         {
             instance.Failed = true;
-            Log.Error("Error en " + phase + " de " + instance.Script.GetType().Name + " (el script se desactiva): " + Describe(e));
+            string where = phase + " de " + instance.Script.GetType().Name;
+            string location = Locate(e);
+            Log.Error(location == null
+                ? "Error en " + where + " (el script se desactiva): " + Describe(e)
+                : location + ": error NET en " + where + ": " + Describe(e));
         }
+    }
+
+    private static string Locate(Exception e)
+    {
+        Exception inner = e is TargetInvocationException && e.InnerException != null ? e.InnerException : e;
+        foreach (StackFrame frame in new StackTrace(inner, true).GetFrames())
+        {
+            string file = frame.GetFileName();
+            if (file != null && file.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+            {
+                return file + "(" + frame.GetFileLineNumber() + ")";
+            }
+        }
+        return null;
     }
 
     private static string Describe(Exception e)

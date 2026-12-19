@@ -79,6 +79,15 @@ target_link_libraries(LuaTest PRIVATE zio::engine)
 target_compile_options(LuaTest PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
 add_test(NAME LuaTest COMMAND LuaTest)
 
+if(WIN32 AND TARGET zio_editor)
+    add_executable(QuickFixTest QuickFixTest.cpp ../tools/zio_editor/src/core/ScriptErrors.cpp)
+    target_include_directories(QuickFixTest PRIVATE ../tools/zio_editor/src)
+    target_link_libraries(QuickFixTest PRIVATE zio::engine)
+    target_compile_options(QuickFixTest PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
+    add_test(NAME QuickFixTest COMMAND QuickFixTest)
+    set_tests_properties(QuickFixTest PROPERTIES TIMEOUT 600)
+endif()
+
 add_executable(AssetFilesTest AssetFilesTest.cpp
     ../tools/zio_editor/src/core/AssetFiles.cpp
     ../tools/zio_editor/src/project/ProjectManager.cpp)
