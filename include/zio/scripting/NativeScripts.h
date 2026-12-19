@@ -18,6 +18,7 @@ public:
 
     static bool toolchainAvailable(std::string* problem = nullptr);
     static bool installToolchain(std::string* error = nullptr);
+    static std::filesystem::path debugDllPath(const std::filesystem::path& projectDir);
     static std::filesystem::path scriptsDllPath(const std::filesystem::path& projectDir);
     static void prepareProject(const std::filesystem::path& projectDir);
 

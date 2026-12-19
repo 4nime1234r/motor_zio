@@ -39,6 +39,32 @@ std::string slashes(const fs::path& path)
     return path.generic_string();
 }
 
+#ifdef _DEBUG
+constexpr const char* kRuntime = "/MDd\n";
+constexpr const char* kFlavour = "-debugcrt";
+#else
+constexpr const char* kRuntime = "/MD\n";
+constexpr const char* kFlavour = "";
+#endif
+
+fs::path workDir(const fs::path& projectDir, const char* kind)
+{
+    return projectDir / ".zio" / (std::string(kind) + kFlavour);
+}
+
+std::string readable(const std::string& line)
+{
+    if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, line.data(), static_cast<int>(line.size()), nullptr, 0) > 0)
+        return line;
+    std::wstring wide(line.size(), L'\0');
+    const int length =
+        MultiByteToWideChar(GetOEMCP(), 0, line.data(), static_cast<int>(line.size()), wide.data(), static_cast<int>(wide.size()));
+    std::string out(line.size() * 3, '\0');
+    const int bytes = WideCharToMultiByte(CP_UTF8, 0, wide.data(), length, out.data(), static_cast<int>(out.size()), nullptr, nullptr);
+    out.resize(static_cast<std::size_t>(bytes));
+    return out;
+}
+
 bool runHidden(std::wstring command, const fs::path& workDir, const std::function<void(const std::string&)>& onLine,
                DWORD* exitCode)
 {
@@ -79,11 +105,11 @@ bool runHidden(std::wstring command, const fs::path& workDir, const std::functio
             while (!line.empty() && (line.back() == '\r' || line.back() == ' '))
                 line.pop_back();
             if (!line.empty() && onLine)
-                onLine(line);
+                onLine(readable(line));
         }
     }
     if (!pending.empty() && onLine)
-        onLine(pending);
+        onLine(readable(pending));
     CloseHandle(readPipe);
 
     WaitForSingleObject(process.hProcess, INFINITE);
@@ -325,9 +351,14 @@ bool NativeScripts::installToolchain(std::string* error)
     return true;
 }
 
+fs::path NativeScripts::debugDllPath(const fs::path& projectDir)
+{
+    return workDir(projectDir, "cpp-debug") / "bin" / "Scripts.dll";
+}
+
 fs::path NativeScripts::scriptsDllPath(const fs::path& projectDir)
 {
-    return projectDir / ".zio" / "cpp" / "bin" / "Scripts.dll";
+    return workDir(projectDir, "cpp") / "bin" / "Scripts.dll";
 }
 
 void NativeScripts::prepareProject(const fs::path& projectDir)
@@ -372,7 +403,7 @@ bool NativeScripts::buildScripts(const fs::path& projectDir, const std::function
         return fail(problem);
 
     const bool forHost  = !hostExecutable.empty();
-    const fs::path work = projectDir / ".zio" / (debug ? "cpp-debug" : forHost ? "cpp-export" : "cpp");
+    const fs::path work = workDir(projectDir, debug ? "cpp-debug" : forHost ? "cpp-export" : "cpp");
     std::error_code ec;
     fs::create_directories(work / "bin", ec);
     fs::create_directories(work / "obj", ec);
@@ -400,7 +431,7 @@ bool NativeScripts::buildScripts(const fs::path& projectDir, const std::function
         std::ofstream rsp(work / "build.rsp", std::ios::binary | std::ios::trunc);
         if (!rsp)
             return fail("No se pudo escribir build.rsp");
-        rsp << "/nologo\n/std:c++20\n/EHsc\n/MD\n" << (debug ? "/Od\n/Zi\n" : "/O2\n") << "/utf-8\n/W3\n/wd4251\n/DZIO_SHARED_LIB\n"
+        rsp << "/nologo\n/std:c++20\n/EHsc\n" << kRuntime << (debug ? "/Od\n/Zi\n" : "/O2\n") << "/utf-8\n/W3\n/wd4251\n/DZIO_SHARED_LIB\n"
             << "/I\"" << slashes(sdk / "include") << "\"\n"
             << "/I\"" << slashes(projectDir / "assets" / "scripts") << "\"\n/LD\n";
         for (const fs::path& source : sources)
@@ -520,7 +551,7 @@ bool NativeScripts::installToolchain(std::string* error)
         *error = "Los scripts de C++ del editor solo estan disponibles en Windows.";
     return false;
 }
-fs::path NativeScripts::scriptsDllPath(const fs::path& projectDir) { return projectDir / ".zio" / "cpp" / "bin" / "Scripts.dll"; }
+fs::path NativeScripts::scriptsDllPath(const fs::path& projectDir) { return workDir(projectDir, "cpp") / "bin" / "Scripts.dll"; }
 void NativeScripts::prepareProject(const fs::path&) {}
 bool NativeScripts::buildScripts(const fs::path&, const std::function<void(const std::string&)>&, std::string* error,
                                  const std::string&, fs::path*, bool)

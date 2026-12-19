@@ -196,7 +196,7 @@ void DebugPanel::prepare(bool managed)
     const bool native = usesLanguage(root, "cpp");
     const bool sharp  = usesLanguage(root, "csharp");
     if (!native)
-        fs::remove(root / ".zio" / "cpp-debug" / "bin" / "Scripts.dll", ec);
+        fs::remove(zio::scripting::NativeScripts::debugDllPath(root), ec);
     if (!sharp)
         fs::remove(root / ".zio" / "csharp-debug" / "Scripts.dll", ec);
     for (const char* id : {"cpp", "csharp"})

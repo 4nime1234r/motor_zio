@@ -179,7 +179,7 @@ ZIO_SCRIPT(Girar)
     {
         fs::remove(cpp);
         std::error_code removed;
-        fs::remove(project.rootDir() / ".zio" / "cpp-debug" / "bin" / "Scripts.dll", removed);
+        fs::remove(zio::scripting::NativeScripts::debugDllPath(project.rootDir()), removed);
         const fs::path cs = scripts / "Girar.cs";
         std::ofstream(cs, std::ios::binary | std::ios::trunc) << R"(using Zio;
 

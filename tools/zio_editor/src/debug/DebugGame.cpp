@@ -44,7 +44,7 @@ protected:
         std::error_code ec;
         fs::current_path(args_.projectRoot, ec);
         std::string error;
-        const fs::path native = args_.projectRoot / ".zio" / "cpp-debug" / "bin" / "Scripts.dll";
+        const fs::path native = zio::scripting::NativeScripts::debugDllPath(args_.projectRoot);
         if (fs::exists(native, ec) && !zio::scripting::NativeScripts::instance().load(native, &error))
             say("[error] " + error);
         const fs::path managed = args_.projectRoot / ".zio" / "csharp-debug" / "Scripts.dll";
