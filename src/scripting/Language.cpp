@@ -189,7 +189,7 @@ bool ScriptLanguage::hasSources(const fs::path& projectDir) const
 std::filesystem::file_time_type ScriptLanguage::newestSource(const fs::path& projectDir) const
 {
     std::error_code ec;
-    fs::file_time_type newest{};
+    fs::file_time_type newest = (fs::file_time_type::min)();
     const fs::path scripts = projectDir / "assets" / "scripts";
     if (!fs::is_directory(scripts, ec))
         return newest;
