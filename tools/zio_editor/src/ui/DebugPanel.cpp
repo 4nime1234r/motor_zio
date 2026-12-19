@@ -126,7 +126,7 @@ void DebugPanel::start()
     const bool managed  = usesLanguage(root, "csharp");
     if (!native && !managed)
     {
-        services_.log("El proyecto no tiene scripts de C++ ni de C# que depurar.", true);
+        services_.log("El depurador funciona con scripts de C++ y de C#; los de Lua todavía no se pueden depurar.", true);
         return;
     }
     const std::vector<Breakpoint> points = code_.breakpoints();

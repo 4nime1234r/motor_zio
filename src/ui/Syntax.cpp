@@ -29,8 +29,15 @@ const std::set<std::string_view>& keywords(CodeLanguage language)
         "ref",      "return",   "sealed",   "set",       "sizeof",    "static",   "struct",   "switch",   "this",
         "throw",    "true",     "try",      "typeof",    "unsafe",    "using",    "var",      "virtual",  "volatile",
         "while",    "yield"};
+    static const std::set<std::string_view> lua = {"and",   "break", "do",     "else", "elseif", "end",   "false",
+                                                   "for",   "function", "goto", "if",  "in",     "local", "nil",
+                                                   "not",   "or",    "repeat", "return", "self", "then",  "true",
+                                                   "until", "while"};
     static const std::set<std::string_view> none;
-    return language == CodeLanguage::Cpp ? cpp : language == CodeLanguage::CSharp ? csharp : none;
+    return language == CodeLanguage::Cpp      ? cpp
+           : language == CodeLanguage::CSharp ? csharp
+           : language == CodeLanguage::Lua    ? lua
+                                              : none;
 }
 
 bool isType(std::string_view word)
@@ -70,6 +77,8 @@ CodeLanguage languageForExtension(std::string_view extension)
         return CodeLanguage::Cpp;
     if (ext == "cs")
         return CodeLanguage::CSharp;
+    if (ext == "lua")
+        return CodeLanguage::Lua;
     return CodeLanguage::Plain;
 }
 
@@ -99,7 +108,27 @@ std::vector<std::vector<TextSpan>> highlightCode(std::string_view text, CodeLang
             lineStart = ++i;
             continue;
         }
-        if (blockComment || (c == '/' && i + 1 < text.size() && text[i + 1] == '*'))
+        if (language == CodeLanguage::Lua &&
+            (blockComment || (c == '-' && i + 1 < text.size() && text[i + 1] == '-')))
+        {
+            const std::size_t from = i;
+            if (!blockComment && text.substr(i).starts_with("--[["))
+                blockComment = true;
+            while (i < text.size() && text[i] != '\n')
+            {
+                if (blockComment && text.substr(i).starts_with("]]"))
+                {
+                    i += 2;
+                    blockComment = false;
+                    break;
+                }
+                ++i;
+            }
+            paint(from, i, colors.comment);
+            continue;
+        }
+        const bool slashes = language != CodeLanguage::Lua;
+        if (slashes && (blockComment || (c == '/' && i + 1 < text.size() && text[i + 1] == '*')))
         {
             const std::size_t from = i;
             if (!blockComment)
@@ -118,7 +147,7 @@ std::vector<std::vector<TextSpan>> highlightCode(std::string_view text, CodeLang
             paint(from, i, colors.comment);
             continue;
         }
-        if (c == '/' && i + 1 < text.size() && text[i + 1] == '/')
+        if (slashes && c == '/' && i + 1 < text.size() && text[i + 1] == '/')
         {
             const std::size_t from = i;
             while (i < text.size() && text[i] != '\n')
@@ -126,7 +155,7 @@ std::vector<std::vector<TextSpan>> highlightCode(std::string_view text, CodeLang
             paint(from, i, colors.comment);
             continue;
         }
-        if (c == '#' && text.substr(lineStart, i - lineStart).find_first_not_of(" \t") == std::string_view::npos)
+        if (slashes && c == '#' && text.substr(lineStart, i - lineStart).find_first_not_of(" \t") == std::string_view::npos)
         {
             const std::size_t from = i++;
             while (i < text.size() && wordChar(text[i]))
@@ -163,7 +192,7 @@ std::vector<std::vector<TextSpan>> highlightCode(std::string_view text, CodeLang
                 ++next;
             if (keywords(language).count(word))
                 paint(from, i, colors.keyword);
-            else if (isType(word) && !(next < text.size() && text[next] == '('))
+            else if (slashes && isType(word) && !(next < text.size() && text[next] == '('))
                 paint(from, i, colors.type);
             else if (next < text.size() && text[next] == '(')
                 paint(from, i, colors.function);

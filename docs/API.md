@@ -2985,6 +2985,7 @@ enum class CodeLanguage
     Plain,
     Cpp,
     CSharp,
+    Lua,
 };
 struct SyntaxColors
 {
@@ -3378,6 +3379,21 @@ class Languages
     const std::vector<std::unique_ptr<ScriptLanguage>>& all() const { return languages_; }
     ScriptLanguage* forExtension(const std::string& extension) const;
     bool isScriptExtension(const std::string& extension) const;
+};
+```
+
+### `zio/scripting/Lua.h`
+
+```cpp
+class LuaRuntime
+{
+    static LuaRuntime& instance();
+    static std::filesystem::path bundlePath(const std::filesystem::path& projectDir);
+    static bool buildScripts(const std::filesystem::path& projectDir, const std::function<void(const std::string&)>& onLine,
+                             std::string* error = nullptr);
+    bool loadScripts(const std::filesystem::path& bundle, std::string* error = nullptr);
+    void unload();
+    std::vector<std::string> scriptNames() const;
 };
 ```
 

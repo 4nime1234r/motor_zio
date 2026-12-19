@@ -64,6 +64,8 @@ add_library(engine STATIC
     src/scene2d/SceneIO.cpp
     src/scene3d/Gltf.cpp
     src/scripting/Script.cpp
+    src/scripting/Host.cpp
+    src/scripting/Lua.cpp
     src/scripting/DotNet.cpp
     src/scripting/NativeScripts.cpp
     src/pack/Package.cpp
@@ -114,6 +116,11 @@ target_include_directories(engine PUBLIC
 )
 
 target_include_directories(engine PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/third_party/monocypher)
+
+file(GLOB ZIO_LUA_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/third_party/lua/*.c)
+set_source_files_properties(${ZIO_LUA_SOURCES} PROPERTIES LANGUAGE CXX)
+target_sources(engine PRIVATE ${ZIO_LUA_SOURCES})
+target_include_directories(engine PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/lua)
 
 if(WIN32 AND MSVC)
     target_compile_definitions(engine PRIVATE ZIO_SHARED_LIB ZIO_EXPORTS)

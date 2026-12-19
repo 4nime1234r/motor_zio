@@ -5,6 +5,7 @@
 #include <cstdlib>
 
 #include "zio/scripting/DotNet.h"
+#include "zio/scripting/Lua.h"
 #include "zio/scripting/NativeScripts.h"
 
 namespace fs = std::filesystem;
@@ -132,6 +133,36 @@ private:
     }
 };
 
+class LuaLanguage final : public ScriptLanguage
+{
+public:
+    std::string id() const override { return "lua"; }
+    std::string displayName() const override { return "Lua"; }
+    std::vector<std::string> sourceExtensions() const override { return {"lua"}; }
+    std::string newFileExtension() const override { return "lua"; }
+
+    std::string sourceTemplate(const std::string& className) const override
+    {
+        return "local " + className + " = {}\n\nfunction " + className + ":onStart()\nend\n\nfunction " + className +
+               ":onUpdate(dt)\nend\n\nreturn " + className + "\n";
+    }
+
+    fs::path outputPath(const fs::path& projectDir) const override { return LuaRuntime::bundlePath(projectDir); }
+
+    bool build(const fs::path& projectDir, const std::function<void(const std::string&)>& onLine, std::string* error) override
+    {
+        return LuaRuntime::buildScripts(projectDir, onLine, error);
+    }
+
+    bool load(const fs::path& projectDir, std::string* error) override
+    {
+        return LuaRuntime::instance().loadScripts(LuaRuntime::bundlePath(projectDir), error);
+    }
+
+    void unload() override { LuaRuntime::instance().unload(); }
+    std::vector<std::string> loadedNames() const override { return LuaRuntime::instance().scriptNames(); }
+};
+
 }
 
 bool ScriptLanguage::ownsExtension(const std::string& extension) const
@@ -197,6 +228,7 @@ void Languages::registerBuiltin()
         return;
     languages.add(std::make_unique<CppLanguage>());
     languages.add(std::make_unique<CSharpLanguage>());
+    languages.add(std::make_unique<LuaLanguage>());
 }
 
 ScriptLanguage* Languages::add(std::unique_ptr<ScriptLanguage> language)

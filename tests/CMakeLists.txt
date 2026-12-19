@@ -74,6 +74,11 @@ if(WIN32)
     add_test(NAME CodeEditorsTest COMMAND CodeEditorsTest)
 endif()
 
+add_executable(LuaTest LuaTest.cpp)
+target_link_libraries(LuaTest PRIVATE zio::engine)
+target_compile_options(LuaTest PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
+add_test(NAME LuaTest COMMAND LuaTest)
+
 add_executable(AssetFilesTest AssetFilesTest.cpp
     ../tools/zio_editor/src/core/AssetFiles.cpp
     ../tools/zio_editor/src/project/ProjectManager.cpp)

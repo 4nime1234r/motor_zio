@@ -16,6 +16,7 @@
 #include "zio/scene3d/Scene3D.h"
 #include "zio/scene3d/SceneIO3D.h"
 #include "zio/scripting/DotNet.h"
+#include "zio/scripting/Lua.h"
 #include "zio/scripting/NativeScripts.h"
 
 namespace fs = std::filesystem;
@@ -53,6 +54,9 @@ protected:
             if (!runtime.start(args_.projectRoot, &error) || !runtime.loadScripts(managed, &error))
                 say("[error] " + error);
         }
+        const fs::path lua = zio::scripting::LuaRuntime::bundlePath(args_.projectRoot);
+        if (fs::exists(lua, ec) && !zio::scripting::LuaRuntime::instance().loadScripts(lua, &error))
+            say("[error] " + error);
         if (args_.managed && !args_.readyEvent.empty())
             if (const HANDLE ready = OpenEventW(SYNCHRONIZE, FALSE, args_.readyEvent.c_str()))
             {

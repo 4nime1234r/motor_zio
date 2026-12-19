@@ -1,4 +1,5 @@
 #include "zio/scripting/DotNet.h"
+#include "scripting/Host.h"
 
 #include <algorithm>
 #include <atomic>
@@ -167,13 +168,10 @@ int __cdecl apiGetName(void* node, char* buffer, int capacity)
     return length;
 }
 
-std::mutex gLogMutex;
-std::vector<std::string> gPendingLog;
 
 void __cdecl apiLog(const char* text, int length, int level)
 {
-    std::lock_guard<std::mutex> lock(gLogMutex);
-    gPendingLog.push_back((level == 1 ? "[error] " : "") + std::string(text, static_cast<std::size_t>(length)));
+    host::pushLog((level == 1 ? "[error] " : "") + std::string(text, static_cast<std::size_t>(length)));
     std::fprintf(stderr, "[C#] %.*s\n", length, text);
 }
 
@@ -194,8 +192,6 @@ void __cdecl apiGetMousePosition(float* out)
     out[1] = p.y;
 }
 
-std::mutex gSceneMutex;
-std::string gSceneRequest;
 
 std::string text(const char* data, int length)
 {
@@ -634,8 +630,7 @@ void* __cdecl apiInstantiate(void* parent, const char* path, int length)
     std::string error;
     if (!prefab->setSource(text(path, length), &error))
     {
-        std::lock_guard<std::mutex> lock(gLogMutex);
-        gPendingLog.push_back("[error] No se pudo instanciar el prefab: " + error);
+        host::pushLog("[error] No se pudo instanciar el prefab: " + error);
         return nullptr;
     }
     return asNode(parent)->addChild(std::move(prefab));
@@ -643,8 +638,7 @@ void* __cdecl apiInstantiate(void* parent, const char* path, int length)
 
 void __cdecl apiLoadScene(const char* path, int length)
 {
-    std::lock_guard<std::mutex> lock(gSceneMutex);
-    gSceneRequest = text(path, length);
+    host::requestScene(text(path, length));
 }
 
 fs::path findHostfxr()
@@ -1045,18 +1039,12 @@ void DotNetRuntime::destroyScript(int handle)
 
 std::vector<std::string> DotNetRuntime::takeLog()
 {
-    std::lock_guard<std::mutex> lock(gLogMutex);
-    std::vector<std::string> out;
-    out.swap(gPendingLog);
-    return out;
+    return host::takeLog();
 }
 
 std::string DotNetRuntime::takeSceneRequest()
 {
-    std::lock_guard<std::mutex> lock(gSceneMutex);
-    std::string out;
-    out.swap(gSceneRequest);
-    return out;
+    return host::takeSceneRequest();
 }
 
 namespace
@@ -1274,8 +1262,8 @@ bool DotNetRuntime::installSdk(std::string* error)
     return false;
 }
 void DotNetRuntime::prepareProject(const std::filesystem::path&) {}
-std::vector<std::string> DotNetRuntime::takeLog() { return {}; }
-std::string DotNetRuntime::takeSceneRequest() { return {}; }
+std::vector<std::string> DotNetRuntime::takeLog() { return host::takeLog(); }
+std::string DotNetRuntime::takeSceneRequest() { return host::takeSceneRequest(); }
 int DotNetRuntime::createScript(const std::string&) { return 0; }
 void DotNetRuntime::startScript(int, void*) {}
 void DotNetRuntime::updateScript(int, float) {}

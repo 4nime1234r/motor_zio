@@ -35,6 +35,7 @@ Zio es de uso libre, pero no se puede vender: puedes usarlo y modificarlo gratis
 - Física 2D con cuerpos estáticos y dinámicos, rectángulos y círculos, gravedad, impulsos y rebote.
 - Capas, máscaras de colisión, triggers con eventos de entrada y salida y articulaciones (distancia, bola, bisagra y fija) en la física 3D, y distancia, soldadura, capas y triggers en la 2D.
 - Física 3D con cuerpos rígidos (estáticos, dinámicos y cinemáticos), esferas, cápsulas, cajas orientadas y mallas de triángulos estáticas, rotación con inercia, fricción, rebote, impulsos y fuerzas, y rayos.
+- Scripts de Lua para los nodos, sin instalar nada: basta con el editor (ver [Scripts](#scripts)).
 - Scripts de C++ y de C# para los nodos, con `onStart`, `onUpdate` y `onDestroy` (`OnStart`, `OnUpdate` y `OnDestroy` en C#), que se guardan en la escena. Los de C++ y los de C# se compilan solos desde el editor y se ejecutan también con el botón Jugar (ver [Scripts](#scripts)).
 - Interfaz en español o inglés, alto contraste, tamaño del texto, narrador con la voz de Windows, teclados IME y texto de derecha a izquierda (hebreo y árabe).
 - Audio con clips, volumen y tono, streaming de música larga sin cargarla entera en memoria, sonido posicional en 3D con oyente, mezcla por buses con sub-buses y efectos por bus (reverberación, paso bajo y paso alto en Windows).
@@ -48,7 +49,7 @@ Zio es de uso libre, pero no se puede vender: puedes usarlo y modificarlo gratis
 
 ## Scripts
 
-Zio tiene dos lenguajes de scripts, C++ y C#.
+Zio tiene tres lenguajes de scripts: C++, C# y Lua.
 
 **Crear un script.** En el panel Archivos, clic derecho y Nuevo script de C++ o Nuevo script de C#. Escribes el nombre, se crea con su plantilla, se añade al nodo seleccionado y se abre en tu editor de código.
 
@@ -59,6 +60,20 @@ Zio tiene dos lenguajes de scripts, C++ y C#.
 **Cualquier editor.** El proyecto incluye la configuración para VS Code, clangd, Visual Studio y Rider (`.clangd`, `.vscode` y `Scripts.csproj`). Proyecto > Abrir proyecto en el editor de código lo abre, y Proyecto > Elegir editor de código te deja usar el programa que prefieras.
 
 **Depurador.** Los puntos de interrupción se ponen con clic en el margen o con F9. **Depurar** (F6) abre el juego en otra ventana y, al parar, muestra la línea, la pila de llamadas y las variables; se avanza con F10, F11 y Shift+F11 y se termina con Shift+F6. Cada sesión depura C++ o C#, según dónde estén los puntos. Para C# hace falta [netcoredbg](https://github.com/Samsung/netcoredbg), que el editor ofrece descargar.
+
+**Editor externo.** **Proyecto > Elegir editor de código...** detecta los editores instalados y acepta cualquier otro programa o comando; con `{archivo}`, `{linea}` y `{carpeta}` se abre en el sitio exacto.
+
+**Lua.** Cada archivo `.lua` de `assets/scripts` es un script y termina devolviendo su tabla. Tiene `onStart`, `onUpdate(dt)` y `onDestroy`; `self.node` es el nodo (`position`, `setPosition`, `move`, `rotate`, `scale`, `create`, `find`, `destroy`, `setColor`, `setMesh`...) y hay `input`, `log`, `scene`, `audio` y `physics`. No tiene acceso a archivos ni a comandos del sistema.
+
+```lua
+local Girar = {}
+
+function Girar:onUpdate(dt)
+    self.node:rotate(0, 1, 0, 90 * dt)
+end
+
+return Girar
+```
 
 **Herramientas.** C++ usa el compilador de Visual Studio Build Tools y C# usa el SDK de .NET 8 o superior. Si falta alguno, el editor ofrece instalarlo con un clic. Las cabeceras del motor van dentro del propio editor, así que no hay carpetas extra ni CMake.
 
@@ -249,6 +264,8 @@ Puedes usarlo, modificarlo de cualquier manera y distribuirlo de forma gratuita,
 - **En cualquier copia:** conserva el aviso de copyright y el archivo [LICENSE](LICENSE).
 
 No puedes presentar Zio, ni una versión modificada, como obra tuya. Consulta el archivo [LICENSE](LICENSE) para los términos completos.
+
+Los scripts de Lua usan [Lua 5.4](https://www.lua.org) (licencia MIT), incluido en `third_party/lua`.
 
 Para cifrar y firmar los paquetes se usa [Monocypher](https://monocypher.org) (BSD de 2 cláusulas o CC0), incluido en `third_party/monocypher`.
 

@@ -17,6 +17,7 @@ enum class CodeLanguage
     Plain,
     Cpp,
     CSharp,
+    Lua,
 };
 
 struct SyntaxColors

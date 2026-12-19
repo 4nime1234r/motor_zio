@@ -80,7 +80,7 @@ int main()
     auto& languages = scripting::Languages::instance();
     check(languages.forExtension("cpp") != nullptr && languages.forExtension("cs") != nullptr, "C++ y C# estan registrados");
     check(languages.forExtension("CPP") == languages.forExtension("cpp"), "las extensiones no distinguen mayusculas");
-    check(!languages.isScriptExtension("lua") && !languages.isScriptExtension("txt"), "no hay mas lenguajes que los registrados");
+    check(languages.isScriptExtension("lua") && !languages.isScriptExtension("txt"), "no hay mas lenguajes que los registrados");
     check(languages.forExtension("cpp")->sourceTemplate("Jugador").find("ZIO_SCRIPT(Jugador)") != std::string::npos,
           "la plantilla de C++ registra la clase");
     check(languages.forExtension("cs")->sourceTemplate("Jugador").find("class Jugador : Script") != std::string::npos,
