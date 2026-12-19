@@ -152,7 +152,7 @@ void BatchPainter::fillRect(const Rect& rect, Color color)
 
 void BatchPainter::fillRoundRect(const Rect& rect, Color color, float radius)
 {
-    if (color.a <= 0.f || impl_->clips.empty())
+    if (color.a <= 0.f || rect.w <= 0.f || rect.h <= 0.f || impl_->clips.empty())
         return;
     const float r = std::clamp(radius, 0.f, (std::min)(rect.w, rect.h) * 0.5f);
     if (r < 1.f)

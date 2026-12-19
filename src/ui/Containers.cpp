@@ -332,7 +332,7 @@ void SplitContainer::layout()
     if (avail < aMin + bMin)
         first = (aMin + bMin) > 0.f ? avail * aMin / (aMin + bMin) : avail * 0.5f;
     else
-        first = std::clamp(first, aMin, avail - bMin);
+        first = std::clamp(first, aMin, (std::max)(aMin, avail - bMin));
     firstSize_ = first;
 
     if (vertical_)
