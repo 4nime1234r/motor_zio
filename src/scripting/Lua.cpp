@@ -348,6 +348,42 @@ int startSound(lua_State* L, audio::Category category, bool loop, float pitch)
 
 audio::VoiceHandle voice(lua_State* L) { return static_cast<audio::VoiceHandle>(luaL_checkinteger(L, 1)); }
 
+std::uint32_t handle(lua_State* L, int index, std::uint32_t fallback = 0)
+{
+    return static_cast<std::uint32_t>(luaL_optinteger(L, index, fallback));
+}
+
+int pushHandle(lua_State* L, std::uint32_t value)
+{
+    lua_pushinteger(L, static_cast<lua_Integer>(value));
+    return 1;
+}
+
+int playExtra(lua_State* L, bool spatial)
+{
+    auto& manager        = audio::AudioManager::instance();
+    audio::VoiceHandle id = 0;
+    const char* path     = luaL_checkstring(L, 1);
+    audio::PlayParams params;
+    if (spatial)
+    {
+        params.spatial  = true;
+        params.position = vec3(L, 2);
+    }
+    const int first = spatial ? 5 : 2;
+    params.volume   = number(L, first, 1.f);
+    params.loop     = lua_toboolean(L, first + 1) != 0;
+    params.bus      = handle(L, first + 2);
+    if (manager.isInitialized())
+    {
+        if (!spatial)
+            id = manager.playStream(path, params);
+        else if (auto clip = audio::ClipCache::instance().loadSync(path))
+            id = manager.play(std::move(clip), params);
+    }
+    return pushHandle(L, id);
+}
+
 const luaL_Reg kAudio[] = {
     {"play", [](lua_State* L) { return startSound(L, audio::Category::Sfx, lua_toboolean(L, 4) != 0, number(L, 3, 1.f)); }},
     {"music", [](lua_State* L) { return startSound(L, audio::Category::Music, lua_isnone(L, 3) || lua_toboolean(L, 3), 1.f); }},
@@ -364,6 +400,61 @@ const luaL_Reg kAudio[] = {
     {"volume",
      [](lua_State* L) {
          audio::AudioManager::instance().setVolume(voice(L), number(L, 2, 1.f));
+         return 0;
+     }},
+    {"pitch",
+     [](lua_State* L) {
+         audio::AudioManager::instance().setPitch(voice(L), number(L, 2, 1.f));
+         return 0;
+     }},
+    {"playAt", [](lua_State* L) { return playExtra(L, true); }},
+    {"stream", [](lua_State* L) { return playExtra(L, false); }},
+    {"move",
+     [](lua_State* L) {
+         audio::AudioManager::instance().setPosition(voice(L), vec3(L, 2));
+         return 0;
+     }},
+    {"listener",
+     [](lua_State* L) {
+         audio::Listener listener;
+         listener.position = vec3(L, 1);
+         if (!lua_isnone(L, 4))
+             listener.forward = vec3(L, 4);
+         if (!lua_isnone(L, 7))
+             listener.up = vec3(L, 7);
+         audio::AudioManager::instance().setListener(listener);
+         return 0;
+     }},
+    {"categoryVolume",
+     [](lua_State* L) {
+         const std::string which = luaL_checkstring(L, 1);
+         audio::AudioManager::instance().setCategoryVolume(which == "music" ? audio::Category::Music : audio::Category::Sfx,
+                                                           number(L, 2, 1.f));
+         return 0;
+     }},
+    {"createBus",
+     [](lua_State* L) {
+         return pushHandle(L, audio::AudioManager::instance().createBus(luaL_checkstring(L, 1), handle(L, 2)));
+     }},
+    {"findBus",
+     [](lua_State* L) { return pushHandle(L, audio::AudioManager::instance().findBus(luaL_checkstring(L, 1))); }},
+    {"busVolume",
+     [](lua_State* L) {
+         audio::AudioManager::instance().setBusVolume(handle(L, 1), number(L, 2, 1.f));
+         return 0;
+     }},
+    {"busEffect",
+     [](lua_State* L) {
+         const std::string which  = luaL_checkstring(L, 2);
+         const audio::Effect kind = which == "lowpass"    ? audio::Effect::LowPass
+                                    : which == "highpass" ? audio::Effect::HighPass
+                                                          : audio::Effect::Reverb;
+         lua_pushboolean(L, audio::AudioManager::instance().setBusEffect(handle(L, 1), kind, number(L, 3, 1.f)));
+         return 1;
+     }},
+    {"clearBus",
+     [](lua_State* L) {
+         audio::AudioManager::instance().clearBusEffects(handle(L, 1));
          return 0;
      }},
     {nullptr, nullptr}};
@@ -391,6 +482,12 @@ int finishBody(lua_State* L, physics3d::BodyDesc desc, int massIndex)
     desc.mass = number(L, massIndex, 1.f);
     lua_pushinteger(L, static_cast<lua_Integer>(world().createBody(desc)));
     return 1;
+}
+
+void setNumber(lua_State* L, const char* key, lua_Integer value)
+{
+    lua_pushinteger(L, value);
+    lua_setfield(L, -2, key);
 }
 
 const luaL_Reg kPhysics[] = {
@@ -458,6 +555,92 @@ const luaL_Reg kPhysics[] = {
          lua_pushinteger(L, static_cast<lua_Integer>(hit->body));
          return 5;
      }},
+    {"joint",
+     [](lua_State* L) {
+         const std::string kind = luaL_checkstring(L, 1);
+         physics3d::JointDesc desc;
+         desc.type = kind == "distance" ? physics3d::JointType::Distance
+                     : kind == "hinge"  ? physics3d::JointType::Hinge
+                     : kind == "fixed"  ? physics3d::JointType::Fixed
+                                        : physics3d::JointType::Ball;
+         desc.a           = body(L, 2);
+         desc.b           = body(L, 3);
+         desc.worldAnchor = vec3(L, 4);
+         if (!lua_isnone(L, 7))
+             desc.worldAxis = vec3(L, 7);
+         desc.length = number(L, 10, -1.f);
+         return pushHandle(L, world().createJoint(desc));
+     }},
+    {"destroyJoint",
+     [](lua_State* L) {
+         world().destroyJoint(handle(L, 1));
+         return 0;
+     }},
+    {"angularVelocity", [](lua_State* L) { return push3(L, world().angularVelocity(body(L))); }},
+    {"setAngularVelocity",
+     [](lua_State* L) {
+         world().setAngularVelocity(body(L), vec3(L, 2));
+         return 0;
+     }},
+    {"torque",
+     [](lua_State* L) {
+         world().applyTorque(body(L), vec3(L, 2));
+         return 0;
+     }},
+    {"impulseAt",
+     [](lua_State* L) {
+         world().applyImpulseAtPoint(body(L), vec3(L, 2), vec3(L, 5));
+         return 0;
+     }},
+    {"layer",
+     [](lua_State* L) {
+         world().setLayer(body(L), handle(L, 2), handle(L, 3, 0xFFFFFFFFu));
+         return 0;
+     }},
+    {"setTrigger",
+     [](lua_State* L) {
+         world().setTrigger(body(L), lua_isnone(L, 2) || lua_toboolean(L, 2));
+         return 0;
+     }},
+    {"overlapping",
+     [](lua_State* L) {
+         const auto bodies = world().overlapping(body(L));
+         lua_createtable(L, static_cast<int>(bodies.size()), 0);
+         for (std::size_t i = 0; i < bodies.size(); ++i)
+         {
+             pushHandle(L, bodies[i]);
+             lua_rawseti(L, -2, static_cast<lua_Integer>(i + 1));
+         }
+         return 1;
+     }},
+    {"triggers",
+     [](lua_State* L) {
+         lua_newtable(L);
+         lua_Integer i = 0;
+         for (const auto& event : world().triggerEvents())
+         {
+             lua_newtable(L);
+             setNumber(L, "trigger", event.trigger);
+             setNumber(L, "other", event.other);
+             lua_pushboolean(L, event.entered);
+             lua_setfield(L, -2, "entered");
+             lua_rawseti(L, -2, ++i);
+         }
+         return 1;
+     }},
+    {"contacts",
+     [](lua_State* L) {
+         lua_newtable(L);
+         lua_Integer i = 0;
+         for (const auto& contact : world().contacts())
+         {
+             lua_newtable(L);
+             setNumber(L, "a", contact.a);
+             setNumber(L, "b", contact.b);
+             lua_rawseti(L, -2, ++i);
+         }
+         return 1;
+     }},
     {"follow",
      [](lua_State* L) {
          scene3d::Node3D& node = self(L, 2);
@@ -479,19 +662,13 @@ struct State
     State()
     {
         L = luaL_newstate();
-        const luaL_Reg libraries[] = {{LUA_GNAME, luaopen_base},       {LUA_COLIBNAME, luaopen_coroutine},
-                                      {LUA_TABLIBNAME, luaopen_table}, {LUA_STRLIBNAME, luaopen_string},
-                                      {LUA_MATHLIBNAME, luaopen_math}, {LUA_UTF8LIBNAME, luaopen_utf8}};
-        for (const luaL_Reg& library : libraries)
-        {
-            luaL_requiref(L, library.name, library.func, 1);
-            lua_pop(L, 1);
-        }
-        for (const char* removed : {"dofile", "loadfile", "load"})
-        {
-            lua_pushnil(L);
-            lua_setglobal(L, removed);
-        }
+        luaL_openlibs(L);
+        lua_getglobal(L, "os");
+        lua_pushcfunction(L, [](lua_State* state) -> int {
+            return luaL_error(state, "os.exit no esta disponible: cerraria el editor o el juego");
+        });
+        lua_setfield(L, -2, "exit");
+        lua_pop(L, 1);
         lua_pushcfunction(L, logInfo);
         lua_setglobal(L, "print");
 
@@ -600,6 +777,99 @@ int compile(lua_State* L, const Source& source)
 
 }
 
+std::string describeValue(lua_State* L, int index)
+{
+    const int type = lua_type(L, index);
+    if (type == LUA_TSTRING)
+    {
+        std::string text = lua_tostring(L, index);
+        return "\"" + (text.size() > 120 ? text.substr(0, 120) + "..." : text) + "\"";
+    }
+    if (type == LUA_TNUMBER)
+    {
+        lua_pushvalue(L, index);
+        const std::string text = lua_tostring(L, -1);
+        lua_pop(L, 1);
+        return text;
+    }
+    if (type == LUA_TBOOLEAN)
+        return lua_toboolean(L, index) ? "true" : "false";
+    if (type == LUA_TNIL)
+        return "nil";
+    return lua_typename(L, type);
+}
+
+LuaLineHook gHook;
+const std::map<std::string, std::string>* gPaths = nullptr;
+
+fs::path sourcePath(const lua_Debug& info)
+{
+    if (!gPaths || !info.source || info.source[0] != '@')
+        return {};
+    const auto found = gPaths->find(info.source + 1);
+    if (found == gPaths->end())
+        return {};
+    return fs::path(std::u8string(found->second.begin(), found->second.end()));
+}
+
+void inspectStack(lua_State* L, std::vector<LuaFrame>& frames, std::vector<LuaVariable>& variables)
+{
+    lua_Debug info{};
+    for (int level = 0; level < 40 && lua_getstack(L, level, &info); ++level)
+    {
+        lua_getinfo(L, "nSl", &info);
+        if (info.currentline <= 0)
+            continue;
+        frames.push_back({info.name ? info.name : "?", sourcePath(info), static_cast<std::size_t>(info.currentline)});
+    }
+    if (!lua_getstack(L, 0, &info))
+        return;
+    for (int i = 1; i <= 100; ++i)
+    {
+        const char* name = lua_getlocal(L, &info, i);
+        if (!name)
+            break;
+        if (name[0] != '(')
+        {
+            variables.push_back({name, describeValue(L, -1), 0});
+            if (std::string_view(name) == "self" && lua_istable(L, -1))
+            {
+                lua_pushnil(L);
+                for (int n = 0; n < 100 && lua_next(L, -2); ++n)
+                {
+                    if (lua_type(L, -2) == LUA_TSTRING)
+                        variables.push_back({lua_tostring(L, -2), describeValue(L, -1), 1});
+                    lua_pop(L, 1);
+                }
+                lua_settop(L, lua_gettop(L) - (lua_istable(L, -1) ? 0 : 1));
+            }
+        }
+        lua_pop(L, 1);
+    }
+}
+
+void lineHook(lua_State* L, lua_Debug* event)
+{
+    if (!gHook || !lua_getinfo(L, "Sl", event))
+        return;
+    const fs::path file = sourcePath(*event);
+    if (file.empty() || event->currentline <= 0)
+        return;
+    int depth = 0;
+    lua_Debug info{};
+    while (lua_getstack(L, depth, &info))
+        ++depth;
+    gHook(file, static_cast<std::size_t>(event->currentline), depth,
+          [L](std::vector<LuaFrame>& frames, std::vector<LuaVariable>& variables) { inspectStack(L, frames, variables); });
+}
+
+int runBundled(lua_State* L)
+{
+    lua_pushvalue(L, lua_upvalueindex(1));
+    lua_call(L, 0, 1);
+    return 1;
+}
+
 struct LuaRuntime::Impl
 {
     std::shared_ptr<State> state;
@@ -697,29 +967,66 @@ bool LuaRuntime::loadScripts(const fs::path& bundle, std::string* error)
         return string ? *string : std::string();
     };
     const json::Value* list = root.find("scripts");
+    std::vector<Source> sources;
     if (const auto* scripts = list ? std::get_if<json::Array>(&list->v) : nullptr)
         for (const json::Value& value : *scripts)
+            sources.push_back({field(value, "name"), field(value, "path"), field(value, "source")});
+
+    const auto fileOf = [&](const Source& source) {
+        return project / fs::path(std::u8string(source.path.begin(), source.path.end()));
+    };
+    lua_getglobal(state->L, "package");
+    lua_getfield(state->L, -1, "path");
+    const std::string search = utf8(project / "assets" / "scripts") + "/?.lua;" + lua_tostring(state->L, -1);
+    lua_pop(state->L, 1);
+    lua_pushstring(state->L, search.c_str());
+    lua_setfield(state->L, -2, "path");
+    lua_getfield(state->L, -1, "preload");
+    for (const Source& source : sources)
+    {
+        state->paths[chunkOf(source)] = utf8(fileOf(source));
+        if (compile(state->L, source) == LUA_OK)
         {
-            const Source source{field(value, "name"), field(value, "path"), field(value, "source")};
-            const std::string relative = source.path;
-            const fs::path file        = project / fs::path(std::u8string(relative.begin(), relative.end()));
-            state->paths[chunkOf(source)] = utf8(file);
-            std::string failure;
-            if (compile(state->L, source) != LUA_OK || lua_pcall(state->L, 0, 1, 0) != LUA_OK)
-                failure = report(state->paths, lua_tostring(state->L, -1), "");
-            else if (!lua_istable(state->L, -1))
-                failure = utf8(file) + "(1): error LUA: el script tiene que terminar devolviendo su tabla (return " +
-                          source.name + ")";
-            if (!failure.empty())
+            lua_pushcclosure(state->L, runBundled, 1);
+            lua_setfield(state->L, -2, source.name.c_str());
+        }
+        else
+            lua_pop(state->L, 1);
+    }
+    lua_pop(state->L, 2);
+    gPaths = &state->paths;
+    if (gHook)
+        lua_sethook(state->L, lineHook, LUA_MASKLINE, 0);
+
+    for (const Source& source : sources)
+    {
+        const fs::path file = fileOf(source);
+        std::string failure;
+        lua_getglobal(state->L, "require");
+        lua_pushstring(state->L, source.name.c_str());
+        if (lua_pcall(state->L, 1, 1, 0) != LUA_OK)
+            failure = report(state->paths, lua_tostring(state->L, -1), "");
+        else if (!lua_istable(state->L, -1))
+        {
+            const bool looksLikeScript = source.text.find(":onUpdate") != std::string::npos ||
+                                         source.text.find(":onStart") != std::string::npos;
+            if (!looksLikeScript)
             {
                 lua_pop(state->L, 1);
-                host::pushLog("[error] " + failure);
-                ok = false;
                 continue;
             }
-            state->classes[source.name] = luaL_ref(state->L, LUA_REGISTRYINDEX);
-            impl_->names.push_back(source.name);
+            failure = utf8(file) + "(1): error LUA: el script tiene que terminar devolviendo su tabla (return " + source.name + ")";
         }
+        if (!failure.empty())
+        {
+            lua_pop(state->L, 1);
+            host::pushLog("[error] " + failure);
+            ok = false;
+            continue;
+        }
+        state->classes[source.name] = luaL_ref(state->L, LUA_REGISTRYINDEX);
+        impl_->names.push_back(source.name);
+    }
 
     impl_->state = state;
     Registry::instance().setProvider(
@@ -742,10 +1049,18 @@ void LuaRuntime::unload()
 {
     if (!impl_->state)
         return;
+    gPaths = nullptr;
     impl_->state.reset();
     impl_->names.clear();
     Registry::instance().removeProvider("lua");
     Registry::instance().notifyChanged();
+}
+
+void LuaRuntime::setLineHook(LuaLineHook hook)
+{
+    gHook = std::move(hook);
+    if (impl_->state)
+        lua_sethook(impl_->state->L, gHook ? lineHook : nullptr, gHook ? LUA_MASKLINE : 0, 0);
 }
 
 std::vector<std::string> LuaRuntime::scriptNames() const { return impl_->names; }
