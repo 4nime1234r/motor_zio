@@ -4,7 +4,7 @@
 
 # Zio
 
-Zio es un motor de juegos 2D y 3D escrito en C++20 para Windows y Linux. Renderiza con Vulkan e incluye un editor visual (por ahora solo para Windows) para montar escenas sin escribir código.
+Zio es un motor de juegos 2D y 3D escrito en C++20 para Windows y Linux. Renderiza con Vulkan e incluye un editor visual para montar escenas sin escribir código.
 
 Es un proyecto en desarrollo activo. La versión actual es la **0.5.0**.
 
@@ -103,13 +103,13 @@ return Girar
 
 **Errores.** La pestaña **Errores** dice qué pasa, en qué archivo y línea y si salió al compilar o al ejecutar, con **Ir al error** y, cuando se sabe cómo, **Arreglar**: punto y coma, llaves, paréntesis, comillas, `end` o `then` que faltan o sobran, nombres mal escritos, `using` o `#include` olvidados, operadores de otro lenguaje en Lua y decimales sin `f` en C#. Un script de C++ que falla al ejecutarse (puntero vacío, división entre cero o excepción) se desactiva y aparece con su línea sin cerrar el editor.
 
-**Herramientas.** C++ usa el compilador de Visual Studio Build Tools y C# usa el SDK de .NET 8 o superior. Si falta alguno, el editor ofrece instalarlo con un clic. Las cabeceras del motor van dentro del propio editor, así que no hay carpetas extra ni CMake.
+**Herramientas.** C++ usa el compilador de Visual Studio Build Tools en Windows y `g++` o `clang++` en Linux, y C# usa el SDK de .NET 8 o superior. En Windows, si falta alguno, el editor ofrece instalarlo con un clic; para depurar C++ en Linux hace falta además `gdb` 14 o superior. Las cabeceras del motor van dentro del propio editor, así que no hay carpetas extra ni CMake.
 
 ## Exportar, importar y jugar
 
 **Proyecto > Información del juego** guarda el nombre, el autor o dueño, la versión, el copyright, el sitio web y la licencia en el proyecto. **Proyecto > Exportar juego** crea el ejecutable del juego (con el icono y los datos de versión del juego) y su paquete `.zgame`, comprimido y cifrado con XChaCha20-Poly1305 y Argon2id y, si quieres, firmado con tu clave de autor. **Proyecto > Importar juego** abre un paquete como proyecto editable cuando el autor lo permitió, y **Proyecto > Jugar un juego exportado** lo lanza.
 
-El reproductor pide la contraseña, comprueba la firma y muestra el nombre y el autor del juego. Puedes marcar un autor como de confianza y avisa si ese nombre llega firmado con otra clave. En Linux se usa `zio_player juego.zgame`. El formato y lo que protege y no protege el cifrado están explicados en [docs/PAQUETES.md](docs/PAQUETES.md).
+El reproductor pide la contraseña, comprueba la firma y muestra el nombre y el autor del juego. Puedes marcar un autor como de confianza y avisa si ese nombre llega firmado con otra clave. Cada editor exporta el ejecutable de su propio sistema. Un paquete `.zgame` hecho en Windows también se abre en Linux con `zio_player juego.zgame`, salvo sus scripts de C++, que se compilan para un solo sistema. El formato y lo que protege y no protege el cifrado están explicados en [docs/PAQUETES.md](docs/PAQUETES.md).
 
 Al exportar puedes dividir el paquete en partes de un tamaño fijo, o sacar solo los cambios desde la última exportación completa: se genera un `.zpatch` que va junto al juego.
 
@@ -161,7 +161,7 @@ Cada versión se publica en la sección **Releases** del repositorio, con el edi
 
 ## Actualizaciones
 
-El editor se actualiza solo:
+En Windows el editor se actualiza solo:
 
 - Al abrirlo, y después cada 4 horas, comprueba si hay una versión nueva en las releases del repositorio. También puedes comprobarlo cuando quieras desde **Ayuda > Buscar actualizaciones**.
 - Si hay una, aparece el aviso **Actualización disponible** arriba a la derecha y un mensaje en la pestaña Salida. Al pulsar el aviso se abre un cuadro con las novedades de esa versión.
@@ -190,6 +190,23 @@ El editor queda en `build\tools\zio_editor\zio_editor.exe`. Puedes abrirlo con u
 ```
 zio_editor.exe C:\ruta\a\MiProyecto
 ```
+
+En Linux (probado en Ubuntu 24.04) se instalan primero las dependencias:
+
+```
+sudo apt install cmake ninja-build g++ libvulkan-dev glslc pkg-config libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libwayland-dev wayland-protocols libxkbcommon-dev file dpkg-dev
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+```
+
+El editor queda en `build/tools/zio_editor/zio_editor`. Para generar el paquete instalable (`.deb` y `.tar.gz`):
+
+```
+cd build && cpack
+sudo apt install ./zio_*.deb
+```
+
+Los diálogos de archivos usan `zenity` o `kdialog`, y el narrador usa `spd-say`.
 
 Para compilar y ejecutar las pruebas automáticas:
 
@@ -255,7 +272,7 @@ La carpeta `projects/` contiene ejemplos completos, entre ellos `Prueba3D`, una 
 
 ## Limitaciones actuales
 
-- El editor solo funciona en Windows. En Linux los juegos abren ventana y dibujan con Vulkan (X11 y Wayland). El texto usa las fuentes TrueType que haya instaladas, y los scripts compilados desde el editor siguen siendo solo de Windows.
+- La versión de Linux se ha probado en un contenedor con pantalla virtual y Vulkan por software, no en un equipo con gráfica y sonido reales. No se actualiza sola y todavía no se publica en Releases.
 - No hay iluminación por imagen: los metales reflejan solo un degradado ambiental y las luces de la escena.
 - Los cambios hechos a los nodos de dentro de un prefab instanciado no se guardan en la escena.
 
