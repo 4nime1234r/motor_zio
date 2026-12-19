@@ -149,27 +149,95 @@ std::optional<std::string> pickFolderDialog(const FileDialogOptions& options)
 
 #else
 
+#include <filesystem>
+
+#include "internal/Process.h"
+
 namespace zio::platform
 {
 
+namespace
+{
+
+std::string startPath(const FileDialogOptions& options)
+{
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    fs::path base = options.initialDirectory.empty() ? fs::current_path(ec) : fs::path(options.initialDirectory);
+    if (fs::is_regular_file(base, ec))
+        base = base.parent_path();
+    return (base / options.defaultName).string();
+}
+
+std::string spaced(std::string pattern)
+{
+    for (char& c : pattern)
+        if (c == ';')
+            c = ' ';
+    return pattern == "*.*" ? "*" : pattern;
+}
+
+std::optional<std::string> runDialog(bool save, bool folder, const FileDialogOptions& options)
+{
+    std::vector<std::string> command;
+    if (!process::findInPath("zenity").empty())
+    {
+        command = {"zenity", "--file-selection", "--filename=" + startPath(options)};
+        if (!options.title.empty())
+            command.push_back("--title=" + options.title);
+        if (folder)
+            command.push_back("--directory");
+        if (save)
+            command.push_back("--save");
+        if (!folder)
+            for (const FileFilter& filter : options.filters)
+                command.push_back("--file-filter=" + filter.name + " | " + spaced(filter.pattern));
+    }
+    else if (!process::findInPath("kdialog").empty())
+    {
+        command = {"kdialog", folder ? "--getexistingdirectory" : save ? "--getsavefilename" : "--getopenfilename",
+                   startPath(options)};
+        std::string filters;
+        for (const FileFilter& filter : options.filters)
+            filters += (filters.empty() ? "" : "\n") + filter.name + " (" + spaced(filter.pattern) + ")";
+        if (!folder && !filters.empty())
+            command.push_back(filters);
+        if (!options.title.empty())
+            command.insert(command.end(), {"--title", options.title});
+    }
+    else
+        return std::nullopt;
+
+    std::string chosen;
+    const int exitCode = process::run(command, {}, [&](const std::string& line) {
+        if (!line.empty() && line.front() == '/')
+            chosen = line;
+    });
+    if (exitCode != 0 || chosen.empty())
+        return std::nullopt;
+    return chosen;
+}
+
+}
+
 bool fileDialogAvailable()
 {
-    return false;
+    return !process::findInPath("zenity").empty() || !process::findInPath("kdialog").empty();
 }
 
-std::optional<std::string> openFileDialog(const FileDialogOptions&)
+std::optional<std::string> openFileDialog(const FileDialogOptions& options)
 {
-    return std::nullopt;
+    return runDialog(false, false, options);
 }
 
-std::optional<std::string> saveFileDialog(const FileDialogOptions&)
+std::optional<std::string> saveFileDialog(const FileDialogOptions& options)
 {
-    return std::nullopt;
+    return runDialog(true, false, options);
 }
 
-std::optional<std::string> pickFolderDialog(const FileDialogOptions&)
+std::optional<std::string> pickFolderDialog(const FileDialogOptions& options)
 {
-    return std::nullopt;
+    return runDialog(false, true, options);
 }
 
 }
