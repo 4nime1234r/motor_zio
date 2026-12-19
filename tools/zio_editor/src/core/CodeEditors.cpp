@@ -1,5 +1,7 @@
 #include "core/CodeEditors.h"
 
+#if defined(_WIN32)
+
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -180,3 +182,157 @@ bool openInExternalEditor(const std::string& command, const fs::path& file, std:
 }
 
 }
+
+#else
+
+#include "internal/Process.h"
+
+namespace fs = std::filesystem;
+
+namespace zio_editor
+{
+
+namespace
+{
+
+struct Known
+{
+    const char* name;
+    std::vector<const char*> programs;
+    const char* arguments;
+};
+
+const std::vector<Known>& known()
+{
+    static const std::vector<Known> editors = {
+        {"Visual Studio Code", {"code"}, "\"{carpeta}\" -g \"{archivo}:{linea}\""},
+        {"Cursor", {"cursor"}, "\"{carpeta}\" -g \"{archivo}:{linea}\""},
+        {"VSCodium", {"codium"}, "\"{carpeta}\" -g \"{archivo}:{linea}\""},
+        {"Windsurf", {"windsurf"}, "\"{carpeta}\" -g \"{archivo}:{linea}\""},
+        {"Rider", {"rider"}, "--line {linea} \"{archivo}\""},
+        {"Sublime Text", {"subl"}, "\"{archivo}:{linea}\""},
+        {"Zed", {"zed", "zeditor"}, "\"{archivo}:{linea}\""},
+        {"Kate", {"kate"}, "-l {linea} \"{archivo}\""},
+        {"Geany", {"geany"}, "--line={linea} \"{archivo}\""},
+        {"Editor de texto de GNOME", {"gnome-text-editor"}, "\"{archivo}\""},
+        {"gedit", {"gedit"}, "+{linea} \"{archivo}\""},
+        {"Mousepad", {"mousepad"}, "--line={linea} \"{archivo}\""},
+        {"Xed", {"xed"}, "+{linea} \"{archivo}\""},
+        {"gVim", {"gvim"}, "+{linea} \"{archivo}\""},
+    };
+    return editors;
+}
+
+void replaceAll(std::string& text, const std::string& from, const std::string& to)
+{
+    for (std::size_t at = text.find(from); at != std::string::npos; at = text.find(from, at + to.size()))
+        text.replace(at, from.size(), to);
+}
+
+std::vector<std::string> split(const std::string& text)
+{
+    std::vector<std::string> out;
+    std::string current;
+    bool quoted  = false;
+    bool present = false;
+    for (const char c : text)
+    {
+        if (c == '"')
+        {
+            quoted  = !quoted;
+            present = true;
+        }
+        else if (!quoted && (c == ' ' || c == '\t'))
+        {
+            if (present)
+                out.push_back(current);
+            current.clear();
+            present = false;
+        }
+        else
+        {
+            current += c;
+            present = true;
+        }
+    }
+    if (present)
+        out.push_back(current);
+    return out;
+}
+
+}
+
+std::vector<CodeEditor> installedCodeEditors()
+{
+    std::vector<CodeEditor> out;
+    for (const Known& editor : known())
+        for (const char* name : editor.programs)
+            if (const fs::path program = zio::process::findInPath(name); !program.empty())
+            {
+                out.push_back({editor.name, "\"" + program.string() + "\" " + editor.arguments});
+                break;
+            }
+    return out;
+}
+
+std::optional<EditorLaunch> codeEditorLaunch(const std::string& command, const fs::path& file, std::size_t line,
+                                             const fs::path& folder)
+{
+    std::string text        = command;
+    const std::size_t first = text.find_first_not_of(" \t");
+    if (first == std::string::npos)
+        return std::nullopt;
+    text.erase(0, first);
+    text.erase(text.find_last_not_of(" \t\r\n") + 1);
+
+    std::error_code ec;
+    std::string program;
+    std::string arguments;
+    if (text.front() == '"')
+    {
+        const std::size_t close = text.find('"', 1);
+        if (close == std::string::npos)
+            return std::nullopt;
+        program   = text.substr(1, close - 1);
+        arguments = text.substr(close + 1);
+    }
+    else if (fs::is_regular_file(text, ec))
+        program = text;
+    else
+    {
+        const std::size_t space = text.find(' ');
+        program                 = text.substr(0, space);
+        arguments               = space == std::string::npos ? std::string() : text.substr(space);
+    }
+    if (program.empty())
+        return std::nullopt;
+    if (!fs::is_regular_file(program, ec))
+    {
+        const fs::path found = zio::process::findInPath(program);
+        if (found.empty())
+            return std::nullopt;
+        program = found.string();
+    }
+    arguments.erase(0, arguments.find_first_not_of(' '));
+
+    if (arguments.find("{archivo}") == std::string::npos)
+        arguments += std::string(arguments.empty() ? "" : " ") + "\"{archivo}\"";
+    replaceAll(arguments, "{linea}", std::to_string(line ? line : 1));
+    replaceAll(arguments, "{carpeta}", folder.empty() ? file.parent_path().string() : folder.string());
+    replaceAll(arguments, "{archivo}", file.string());
+    return EditorLaunch{program, arguments};
+}
+
+bool openInExternalEditor(const std::string& command, const fs::path& file, std::size_t line, const fs::path& folder)
+{
+    const auto launch = codeEditorLaunch(command, file, line, folder);
+    if (!launch)
+        return false;
+    std::vector<std::string> arguments = split(launch->arguments);
+    arguments.insert(arguments.begin(), launch->program);
+    return zio::process::launch(arguments);
+}
+
+}
+
+#endif

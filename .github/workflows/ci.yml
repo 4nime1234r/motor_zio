@@ -39,7 +39,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Instalar dependencias
-        run: sudo apt-get update && sudo apt-get install -y ninja-build g++ libvulkan-dev glslc pkg-config libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libwayland-dev wayland-protocols libxkbcommon-dev mesa-vulkan-drivers xvfb fontconfig fonts-dejavu-core
+        run: sudo apt-get update && sudo apt-get install -y ninja-build g++ libvulkan-dev glslc pkg-config libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libwayland-dev wayland-protocols libxkbcommon-dev mesa-vulkan-drivers xvfb fontconfig fonts-dejavu-core gdb
 
       - name: Configurar
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DZIO_BUILD_TESTS=ON

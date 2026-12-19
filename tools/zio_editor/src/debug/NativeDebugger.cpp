@@ -1,3 +1,5 @@
+#if defined(_WIN32)
+
 #include "debug/Debugger.h"
 #include "debug/GameOutput.h"
 
@@ -696,3 +698,5 @@ private:
 std::unique_ptr<Debugger> createNativeDebugger() { return std::make_unique<NativeDebugger>(); }
 
 }
+
+#endif

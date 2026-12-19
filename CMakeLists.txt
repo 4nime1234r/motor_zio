@@ -214,7 +214,7 @@ zio_add_spirv_shader(engine
 
 find_program(ZIO_DOTNET dotnet)
 set(ZIO_BRIDGE_CPP ${CMAKE_CURRENT_BINARY_DIR}/ZioScriptingData.cpp)
-if(ZIO_DOTNET AND WIN32)
+if(ZIO_DOTNET)
     set(ZIO_BRIDGE_OUT ${CMAKE_CURRENT_BINARY_DIR}/zioscripting)
     file(GLOB ZIO_BRIDGE_SOURCES CONFIGURE_DEPENDS
         ${CMAKE_CURRENT_SOURCE_DIR}/dotnet/ZioScripting/*.cs
@@ -255,7 +255,15 @@ else()
     set(zioEditorDefault OFF)
 endif()
 option(ZIO_BUILD_EDITOR "Build the Zio editor (tools/zio_editor) so it can be run from the IDE" ${zioEditorDefault})
-if(ZIO_BUILD_EDITOR AND WIN32)
+function(zio_export_engine target)
+    if(NOT MSVC)
+        set_target_properties(${target} PROPERTIES ENABLE_EXPORTS ON)
+        add_dependencies(${target} engine)
+        target_link_options(${target} PRIVATE -Wl,--whole-archive $<TARGET_FILE:engine> -Wl,--no-whole-archive)
+    endif()
+endfunction()
+
+if(ZIO_BUILD_EDITOR AND (WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux"))
     add_subdirectory(tools/zio_editor)
 endif()
 
@@ -304,3 +312,7 @@ install(FILES
     ${CMAKE_CURRENT_SOURCE_DIR}/cmake/zio_gui.cmake
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/zio
 )
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TARGET zio_editor AND CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/zio_linux_package.cmake)
+endif()

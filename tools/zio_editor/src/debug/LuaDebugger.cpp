@@ -1,9 +1,11 @@
 #include "debug/Debugger.h"
 
+#if defined(_WIN32)
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
+#endif
 
 #include <algorithm>
 #include <atomic>
@@ -20,7 +22,9 @@ namespace zio_editor
 namespace
 {
 
+#if defined(_WIN32)
 std::wstring quote(const fs::path& path) { return L"\"" + path.wstring() + L"\""; }
+#endif
 
 std::vector<std::string> fields(const std::string& line)
 {
@@ -47,6 +51,7 @@ class LuaDebugger final : public Debugger
 public:
     ~LuaDebugger() override { stop(); }
 
+#if defined(_WIN32)
     bool start(const DebugLaunch& launch, std::string* error) override
     {
         stop();
@@ -89,6 +94,27 @@ public:
         return true;
     }
 
+#else
+    bool start(const DebugLaunch& launch, std::string* error) override
+    {
+        stop();
+        if (!zio::process::spawn({launch.executable.string(), "--depurar", launch.projectRoot.string(), launch.scene.string(), "lua"},
+                                 launch.projectRoot, true, true, game_))
+        {
+            if (error)
+                *error = "No se pudo iniciar el juego para depurarlo.";
+            return false;
+        }
+        output_.attach(game_.out);
+        game_.out = -1;
+        quit_     = false;
+        sendBreakpoints(launch.breakpoints);
+        thread_ = std::thread([this]() { run(); });
+        return true;
+    }
+
+#endif
+
     void command(DebugCommand command) override
     {
         const char* word = command == DebugCommand::Continue   ? "continue"
@@ -101,6 +127,7 @@ public:
 
     void setBreakpoints(std::vector<Breakpoint> breakpoints) override { sendBreakpoints(breakpoints); }
 
+#if defined(_WIN32)
     void stop() override
     {
         quit_ = true;
@@ -117,8 +144,20 @@ public:
         process_ = nullptr;
         output_.close();
     }
+#else
+    void stop() override
+    {
+        quit_ = true;
+        if (thread_.joinable())
+            thread_.join();
+        std::lock_guard<std::mutex> lock(inputMutex_);
+        zio::process::terminate(game_);
+        output_.close();
+    }
+#endif
 
 private:
+#if defined(_WIN32)
     void send(const std::string& text)
     {
         std::lock_guard<std::mutex> lock(inputMutex_);
@@ -126,6 +165,22 @@ private:
         if (input_)
             WriteFile(input_, text.data(), static_cast<DWORD>(text.size()), &written, nullptr);
     }
+
+    bool ended() { return WaitForSingleObject(process_, 20) == WAIT_OBJECT_0; }
+#else
+    void send(const std::string& text)
+    {
+        std::lock_guard<std::mutex> lock(inputMutex_);
+        zio::process::writeAll(game_.in, text);
+    }
+
+    bool ended()
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        std::lock_guard<std::mutex> lock(inputMutex_);
+        return zio::process::finished(game_);
+    }
+#endif
 
     void sendBreakpoints(const std::vector<Breakpoint>& breakpoints)
     {
@@ -148,7 +203,7 @@ private:
         bool stopping = false;
         while (!quit_)
         {
-            const bool ended = WaitForSingleObject(process_, 20) == WAIT_OBJECT_0;
+            const bool over = ended();
             for (const std::string& line : output_.lines())
             {
                 if (line.empty() || line.front() != kLuaMark)
@@ -174,7 +229,7 @@ private:
                     emit(std::move(stopped));
                 }
             }
-            if (ended)
+            if (over)
             {
                 emit({DebugEvent::Kind::Exited, "Depuración terminada.", {}, {}});
                 return;
@@ -186,8 +241,12 @@ private:
     std::thread thread_;
     std::atomic<bool> quit_{false};
     std::mutex inputMutex_;
+#if defined(_WIN32)
     HANDLE input_   = nullptr;
     HANDLE process_ = nullptr;
+#else
+    zio::process::Child game_;
+#endif
 };
 
 }

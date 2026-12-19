@@ -8,11 +8,7 @@
 #include <sstream>
 
 #define WIN32_LEAN_AND_MEAN
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#include <shellapi.h>
+#include "core/Host.h"
 
 #include "core/GameExport.h"
 #include "core/ProjectTemplates.h"
@@ -78,10 +74,8 @@ constexpr float kFrameClamp = 0.1f;
 
 fs::path layoutSettingsPath()
 {
-    const char* appData = std::getenv("APPDATA");
-    if (!appData || !*appData)
-        return {};
-    return fs::path(appData) / "ZioEditor" / "disposicion_ui_v3.txt";
+    const fs::path config = configRoot();
+    return config.empty() ? fs::path() : config / "ZioEditor" / "disposicion_ui_v3.txt";
 }
 
 }
@@ -341,7 +335,8 @@ void EditorApp::flushBuildLines()
         if (line.find("workload") != std::string::npos || line.find("Tiempo transcurrido") != std::string::npos ||
             line.find("Advertencia(s)") != std::string::npos || !seenBuildLines_.insert(line).second)
             continue;
-        log(line, line.find(" error ") != std::string::npos || line.find("ERROR") != std::string::npos);
+        log(line, line.find(" error ") != std::string::npos || line.find(": error") != std::string::npos ||
+                 line.find("ERROR") != std::string::npos);
     }
 }
 
@@ -518,28 +513,6 @@ void EditorApp::scriptFileCreated(const std::string& relative)
         language->prepareProject(context_.project().rootDir());
 }
 
-namespace
-{
-
-std::wstring widen(const std::string& text)
-{
-    if (text.empty())
-        return {};
-    const int size = MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
-    std::wstring out(static_cast<std::size_t>(size), 0);
-    MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), out.data(), size);
-    return out;
-}
-
-bool launch(const std::wstring& file, const std::wstring& arguments, bool hidden)
-{
-    const HINSTANCE result = ShellExecuteW(nullptr, L"open", file.c_str(), arguments.empty() ? nullptr : arguments.c_str(),
-                                           nullptr, hidden ? SW_HIDE : SW_SHOWNORMAL);
-    return reinterpret_cast<INT_PTR>(result) > 32;
-}
-
-}
-
 void EditorApp::openInCodeEditor(const fs::path& path)
 {
     openAtLine(path, 0, 1);
@@ -575,7 +548,7 @@ void EditorApp::openAtLine(const fs::path& path, std::size_t line, std::size_t c
             opened = openInExternalEditor(command, path, line, root);
     }
     if (!opened && codeEditor_.empty())
-        opened = launch(path.wstring(), {}, false);
+        opened = openWithSystem(path);
     if (!opened)
         log("No se pudo abrir " + path.filename().string() + " con el editor de código elegido.", true);
 }
@@ -602,7 +575,7 @@ void EditorApp::showCodeEditorDialog()
 
     content->add<Label>(std::string("Programa o comando. Admite {archivo}, {linea} y {carpeta}."));
     auto* command = addPathField(content.get(), Browse::OpenFile, "Programa para abrir los scripts",
-                                 {{"Programas", "*.exe;*.cmd;*.bat"}, {"Todos los archivos", "*.*"}});
+                                 {{"Programas", *kExecutableSuffix ? "*.exe;*.cmd;*.bat" : "*.*"}, {"Todos los archivos", "*.*"}});
     command->setText(codeEditor_);
     list->setOnSelected([command, installed](int index) {
         if (index == 0)
@@ -1795,14 +1768,15 @@ void EditorApp::showPlayPackage()
             error->setText("No existe ese archivo.");
             return;
         }
-        const fs::path sibling = file.parent_path() / (file.stem().string() + ".exe");
-        const fs::path program = fs::exists(sibling, ec) ? sibling : editorExecutablePath();
-        std::wstring arguments = L"--jugar \"" + file.wstring() + L"\"";
+        const fs::path sibling = file.parent_path() / (file.stem().string() + kExecutableSuffix);
+        const fs::path program = fs::is_regular_file(sibling, ec) ? sibling : editorExecutablePath();
+        std::vector<fs::path> arguments = {"--jugar", file};
         if (!keyFile->text().empty())
-            arguments += L" --clave \"" + fs::path(keyFile->text()).wstring() + L"\"";
-        const HINSTANCE result =
-            ShellExecuteW(nullptr, L"open", program.c_str(), arguments.c_str(), file.parent_path().c_str(), SW_SHOWNORMAL);
-        if (reinterpret_cast<INT_PTR>(result) <= 32)
+        {
+            arguments.emplace_back("--clave");
+            arguments.emplace_back(keyFile->text());
+        }
+        if (!startProgram(program, arguments, file.parent_path()))
         {
             error->setText("No se pudo iniciar el juego.");
             return;

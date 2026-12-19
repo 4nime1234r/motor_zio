@@ -2,21 +2,30 @@
 #include "debug/DebugGame.h"
 #include "PlayerApp.h"
 
+#if defined(_WIN32)
 #include <windows.h>
 
 #include <shellapi.h>
+#endif
+
+#include <vector>
 
 int main(int argc, char** argv)
 {
+    std::vector<std::filesystem::path> arguments;
+#if defined(_WIN32)
     int wideCount = 0;
     if (wchar_t** wide = CommandLineToArgvW(GetCommandLineW(), &wideCount))
     {
-        zio_editor::DebugGameArgs game;
-        const bool debugging = zio_editor::parseDebugGame(wideCount, wide, game);
+        arguments.assign(wide, wide + wideCount);
         LocalFree(wide);
-        if (debugging)
-            return zio_editor::runDebugGame(game);
     }
+#else
+    arguments.assign(argv, argv + argc);
+#endif
+    zio_editor::DebugGameArgs game;
+    if (zio_editor::parseDebugGame(arguments, game))
+        return zio_editor::runDebugGame(game);
 
     if (const auto launch = zio_player::detectLaunch(argc, argv))
         return zio_player::run(*launch);

@@ -15,11 +15,7 @@
 #define ZIO_VERSION "0.0.0"
 #endif
 
-#define WIN32_LEAN_AND_MEAN
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
+#include "core/Host.h"
 
 namespace fs = std::filesystem;
 
@@ -64,6 +60,8 @@ std::string sanitizeExecutableName(const std::string& text)
         out += "_juego";
     return out;
 }
+
+#if defined(_WIN32)
 
 namespace
 {
@@ -295,19 +293,24 @@ bool applyExecutableResources(const fs::path& executable, const fs::path& icon, 
     return true;
 }
 
+#else
+
+bool applyExecutableResources(const fs::path&, const fs::path&, const GameInfo&, const std::string&, std::string*)
+{
+    return true;
+}
+
+#endif
+
 fs::path signingKeyPath()
 {
-    const char* appData = std::getenv("APPDATA");
-    if (!appData || !*appData)
-        return {};
-    return fs::path(appData) / "ZioEditor" / "firma.key";
+    const fs::path config = configRoot();
+    return config.empty() ? fs::path() : config / "ZioEditor" / "firma.key";
 }
 
 fs::path editorExecutablePath()
 {
-    wchar_t buffer[MAX_PATH];
-    const DWORD length = GetModuleFileNameW(nullptr, buffer, MAX_PATH);
-    return length == 0 || length >= MAX_PATH ? fs::path() : fs::path(buffer);
+    return selfExecutable();
 }
 
 namespace
@@ -385,7 +388,7 @@ bool exportGame(const ExportRequest& request, const std::function<void(const std
             log("Compilando los scripts de C++ para el juego...");
             fs::path dll;
             std::string problem;
-            if (!scripting::NativeScripts::buildScripts(request.projectRoot, log, &problem, exe + ".exe", &dll))
+            if (!scripting::NativeScripts::buildScripts(request.projectRoot, log, &problem, exe + kExecutableSuffix, &dll))
             {
                 fail(error, problem);
                 return false;
@@ -423,7 +426,7 @@ bool exportGame(const ExportRequest& request, const std::function<void(const std
     info.id            = request.info.id;
     info.engineVersion = ZIO_VERSION;
     info.entryScene    = request.info.entryScene;
-    info.executable    = exe + ".exe";
+    info.executable    = exe + kExecutableSuffix;
     info.createdUnix   = static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::seconds>(
                                                        std::chrono::system_clock::now().time_since_epoch())
                                                        .count());
@@ -525,13 +528,15 @@ bool exportGame(const ExportRequest& request, const std::function<void(const std
     if (request.partBytes > 0 && !splitPackage(result.package, request.partBytes, error))
         return false;
 
-    result.executable = request.outputDir / (exe + ".exe");
+    result.executable = request.outputDir / (exe + kExecutableSuffix);
     fs::copy_file(self, result.executable, fs::copy_options::overwrite_existing, ec);
     if (ec)
     {
         fail(error, "No se pudo copiar el ejecutable del juego: " + ec.message());
         return false;
     }
+    fs::permissions(result.executable, fs::perms::owner_exec | fs::perms::group_exec | fs::perms::others_exec,
+                    fs::perm_options::add, ec);
 
     {
         fs::path iconFile;

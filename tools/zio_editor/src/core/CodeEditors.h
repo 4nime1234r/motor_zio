@@ -17,8 +17,8 @@ struct CodeEditor
 
 struct EditorLaunch
 {
-    std::wstring program;
-    std::wstring arguments;
+    std::filesystem::path::string_type program;
+    std::filesystem::path::string_type arguments;
 };
 
 std::vector<CodeEditor> installedCodeEditors();

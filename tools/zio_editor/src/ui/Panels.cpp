@@ -1,12 +1,16 @@
 #include "ui/Panels.h"
 
+#if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
-#ifndef NOMINMAX
-#define NOMINMAX
 #endif
-#include <windows.h>
+#include "core/Host.h"
 
+#if defined(_WIN32)
 #include <psapi.h>
+#else
+#include <fstream>
+#include <unistd.h>
+#endif
 
 #include <algorithm>
 #include <cctype>
@@ -14,7 +18,6 @@
 #include <ctime>
 #include <set>
 #include <system_error>
-#include <shellapi.h>
 
 #include "ui/EditorIcons.h"
 #include "zio/scripting/Script.h"
@@ -1121,8 +1124,7 @@ void FilesPanel::openEntry(const AssetEntry& entry)
         services_.openInCodeEditor(*absolute);
         return;
     }
-    const HINSTANCE result = ShellExecuteW(nullptr, L"open", absolute->wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
-    if (reinterpret_cast<INT_PTR>(result) <= 32)
+    if (!openWithSystem(*absolute))
         setStatus("No hay un programa para abrir " + entry.name + ".", true);
     else
         setStatus("Abierto " + entry.name, false);
@@ -1401,7 +1403,11 @@ void OutputPanel::add(const std::string& text, bool error)
 
     const std::time_t now = std::time(nullptr);
     std::tm local{};
+#if defined(_WIN32)
     localtime_s(&local, &now);
+#else
+    localtime_r(&now, &local);
+#endif
     char stamp[16];
     std::strftime(stamp, sizeof(stamp), "%H:%M:%S  ", &local);
 
@@ -1430,6 +1436,27 @@ std::unique_ptr<zio::ui::Widget> PerformancePanel::build()
     return panel;
 }
 
+namespace
+{
+
+double residentBytes()
+{
+#if defined(_WIN32)
+    PROCESS_MEMORY_COUNTERS counters{};
+    counters.cb = sizeof(counters);
+    return GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters))
+               ? static_cast<double>(counters.WorkingSetSize)
+               : 0.0;
+#else
+    std::ifstream statm("/proc/self/statm");
+    long total = 0, resident = 0;
+    statm >> total >> resident;
+    return static_cast<double>(resident) * static_cast<double>(sysconf(_SC_PAGESIZE));
+#endif
+}
+
+}
+
 void PerformancePanel::refresh(float dt)
 {
     timer_ += dt;
@@ -1443,12 +1470,9 @@ void PerformancePanel::refresh(float dt)
     std::snprintf(buffer, sizeof(buffer), "Fotograma: %.2f ms (%.0f FPS)", ms, fps);
     frame_->setText(buffer);
 
-    PROCESS_MEMORY_COUNTERS counters{};
-    counters.cb = sizeof(counters);
-    if (GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters)))
+    if (const double used = residentBytes(); used > 0.0)
     {
-        std::snprintf(buffer, sizeof(buffer), "Memoria en uso: %.1f MB",
-                      static_cast<double>(counters.WorkingSetSize) / (1024.0 * 1024.0));
+        std::snprintf(buffer, sizeof(buffer), "Memoria en uso: %.1f MB", used / (1024.0 * 1024.0));
         memory_->setText(buffer);
     }
 

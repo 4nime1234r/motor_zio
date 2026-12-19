@@ -1,5 +1,7 @@
 #include "debug/Netcoredbg.h"
 
+#if defined(_WIN32)
+
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -145,3 +147,84 @@ bool installNetcoredbg(std::string* error)
 }
 
 }
+
+#else
+
+#include "core/Host.h"
+
+#include <cstdio>
+
+namespace fs = std::filesystem;
+
+namespace zio_editor
+{
+
+namespace
+{
+
+constexpr const char* kUrl =
+    "https://github.com/Samsung/netcoredbg/releases/download/3.2.0-1092/netcoredbg-linux-amd64.tar.gz";
+constexpr const char* kSha256 = "080eb3b2d2152465f599d3b33d1ee6e747794e11cc0a3773ec689f5e5f2c5afa";
+
+fs::path toolsDir()
+{
+    return configRoot() / "ZioEditor";
+}
+
+}
+
+fs::path netcoredbgPath()
+{
+    if (const char* custom = std::getenv("ZIO_NETCOREDBG"))
+        return custom;
+    return toolsDir() / "netcoredbg" / "netcoredbg";
+}
+
+bool installNetcoredbg(std::string* error)
+{
+    const auto fail = [&](const char* message) {
+        if (error)
+            *error = message;
+        return false;
+    };
+#if !defined(__x86_64__)
+    return fail("netcoredbg solo publica descargas para Linux de 64 bits (x86).");
+#endif
+    const fs::path staging = toolsDir() / "netcoredbg-descarga";
+    std::error_code ec;
+    fs::remove_all(staging, ec);
+    fs::create_directories(staging, ec);
+    const fs::path archive = staging / "netcoredbg.tar.gz";
+    const bool curl        = !zio::process::findInPath("curl").empty();
+    const std::vector<std::string> download =
+        curl ? std::vector<std::string>{"curl", "-fsSL", "--max-filesize", "33554432", "-o", archive.string(), kUrl}
+             : std::vector<std::string>{"wget", "-q", "-O", archive.string(), kUrl};
+    bool ok = zio::process::run(download, staging, {}) == 0;
+    std::string digest;
+    ok = ok && zio::process::run({"sha256sum", archive.string()}, staging, [&](const std::string& line) {
+             digest = line.substr(0, line.find(' '));
+         }) == 0;
+    const char* failure = "No se pudo descargar netcoredbg (hace falta curl o wget).";
+    if (ok && digest != kSha256)
+    {
+        ok      = false;
+        failure = "La descarga de netcoredbg no coincide con la publicada y se ha descartado.";
+    }
+    if (ok)
+    {
+        failure = "No se pudo instalar netcoredbg.";
+        ok      = zio::process::run({"tar", "-xzf", archive.string(), "-C", staging.string()}, staging, {}) == 0;
+        if (ok)
+        {
+            fs::remove_all(toolsDir() / "netcoredbg", ec);
+            fs::rename(staging / "netcoredbg", toolsDir() / "netcoredbg", ec);
+            ok = !ec;
+        }
+    }
+    fs::remove_all(staging, ec);
+    return ok ? true : fail(failure);
+}
+
+}
+
+#endif

@@ -1,5 +1,7 @@
 #include "update/Updater.h"
 
+#if defined(_WIN32)
+
 #include "update/ReleaseNotes.h"
 
 #include <windows.h>
@@ -625,3 +627,22 @@ void Updater::finish(bool restart)
 }
 
 }
+
+#else
+
+namespace zio_editor
+{
+
+Updater::~Updater() = default;
+bool Updater::enabled() { return false; }
+void Updater::cleanupLeftovers() {}
+void Updater::start() {}
+UpdateStatus Updater::status() const { return {}; }
+void Updater::download() {}
+void Updater::retry() {}
+bool Updater::checkNow() { return false; }
+void Updater::finish(bool) {}
+
+}
+
+#endif

@@ -1,5 +1,7 @@
 #include "core/RecentProject.h"
 
+#include "core/Host.h"
+
 #include <algorithm>
 #include <cstdlib>
 #include <fstream>
@@ -13,10 +15,8 @@ namespace zio_editor
 
 fs::path recentProjectFile()
 {
-    const char* appData = std::getenv("APPDATA");
-    if (!appData || !*appData)
-        return {};
-    return fs::path(appData) / "ZioEditor" / "ultimo_proyecto.txt";
+    const fs::path config = configRoot();
+    return config.empty() ? fs::path() : config / "ZioEditor" / "ultimo_proyecto.txt";
 }
 
 std::vector<fs::path> readRecentProjects(const fs::path& file)

@@ -14,11 +14,7 @@ if(NOT TARGET engine)
     add_subdirectory(${ZIO_ROOT} engine)
 endif()
 
-enable_language(RC)
-set_source_files_properties(zio_editor.rc PROPERTIES OBJECT_DEPENDS "${ZIO_ROOT}/assets/icon/zio.ico")
-
 add_executable(zio_editor
-    zio_editor.rc
     src/main.cpp
     src/EditorApp.cpp
     src/core/EditorContext.cpp
@@ -53,6 +49,12 @@ add_executable(zio_editor
     src/update/Updater.cpp
 )
 
+if(WIN32)
+    enable_language(RC)
+    set_source_files_properties(zio_editor.rc PROPERTIES OBJECT_DEPENDS "${ZIO_ROOT}/assets/icon/zio.ico")
+    target_sources(zio_editor PRIVATE zio_editor.rc)
+endif()
+
 target_include_directories(zio_editor PRIVATE
     src
     ../zio_player
@@ -73,7 +75,12 @@ if(ZIO_EDITOR_UPDATER)
     target_compile_definitions(zio_editor PRIVATE ZIO_EDITOR_UPDATER=1)
 endif()
 
-target_link_libraries(zio_editor PRIVATE zio::engine psapi winhttp bcrypt dbghelp)
+target_link_libraries(zio_editor PRIVATE zio::engine)
+if(WIN32)
+    target_link_libraries(zio_editor PRIVATE psapi winhttp bcrypt dbghelp)
+else()
+    zio_export_engine(zio_editor)
+endif()
 if(MSVC)
     target_compile_definitions(zio_editor PRIVATE ZIO_SHARED_LIB ZIO_EXPORTS)
     set_target_properties(zio_editor PROPERTIES ENABLE_EXPORTS ON)

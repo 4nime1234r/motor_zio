@@ -1,9 +1,6 @@
 #include "ui/DebugPanel.h"
 
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
+#include "core/Host.h"
 
 #include <algorithm>
 
@@ -27,13 +24,6 @@ std::string shown(const fs::path& path)
 {
     const std::u8string name = path.filename().u8string();
     return std::string(name.begin(), name.end());
-}
-
-fs::path editorExecutable()
-{
-    wchar_t buffer[MAX_PATH * 4];
-    const DWORD length = GetModuleFileNameW(nullptr, buffer, MAX_PATH * 4);
-    return fs::path(std::wstring(buffer, length));
 }
 
 zio::scripting::ScriptLanguage* language(const char* id)
@@ -229,7 +219,7 @@ void DebugPanel::prepare(Target target)
     zio::jobs::JobSystem::instance().enqueue(
         [this, root, native, sharp, lua]() {
             const auto line = [this](const std::string& text) {
-                if (text.find(" error ") == std::string::npos)
+                if (text.find(" error ") == std::string::npos && text.find(": error") == std::string::npos)
                     return;
                 std::lock_guard<std::mutex> lock(linesMutex_);
                 buildLines_.push_back(text);
@@ -256,7 +246,7 @@ void DebugPanel::prepare(Target target)
 void DebugPanel::launch(Target target)
 {
     DebugLaunch setup;
-    setup.executable  = editorExecutable();
+    setup.executable  = selfExecutable();
     setup.projectRoot = services_.context().project().rootDir();
     setup.scene       = sceneCopy_;
     setup.netcoredbg  = netcoredbgPath();

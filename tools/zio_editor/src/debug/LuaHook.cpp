@@ -1,13 +1,18 @@
 #include "debug/LuaHook.h"
 
+#if defined(_WIN32)
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
+#else
+#include <unistd.h>
+#endif
 
 #include <algorithm>
 #include <condition_variable>
 #include <cstdio>
+#include <cstdlib>
 #include <deque>
 #include <filesystem>
 #include <mutex>
@@ -57,9 +62,13 @@ std::string key(const fs::path& path)
 {
     std::error_code ec;
     fs::path full = fs::weakly_canonical(path, ec);
+#if defined(_WIN32)
     std::wstring text = (ec ? path : full).generic_wstring();
     CharLowerBuffW(text.data(), static_cast<DWORD>(text.size()));
     const std::u8string out = fs::path(text).generic_u8string();
+#else
+    const std::u8string out = (ec ? path : full).generic_u8string();
+#endif
     return std::string(out.begin(), out.end());
 }
 
@@ -76,10 +85,16 @@ bool readLine(std::string& line)
             return true;
         }
         char buffer[1024];
+#if defined(_WIN32)
         DWORD read = 0;
         if (!ReadFile(GetStdHandle(STD_INPUT_HANDLE), buffer, sizeof(buffer), &read, nullptr) || read == 0)
             return false;
-        pending.append(buffer, read);
+#else
+        const ssize_t read = ::read(STDIN_FILENO, buffer, sizeof(buffer));
+        if (read <= 0)
+            return false;
+#endif
+        pending.append(buffer, static_cast<std::size_t>(read));
     }
 }
 

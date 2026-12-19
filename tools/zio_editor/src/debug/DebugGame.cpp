@@ -1,12 +1,17 @@
 #include "debug/DebugGame.h"
 #include "debug/LuaHook.h"
 
+#if defined(_WIN32)
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
+#else
+#include <sys/prctl.h>
+#endif
 
 #include <cstdio>
+#include <iostream>
 
 #include "zio/core/Application.h"
 #include "zio/pack/Package.h"
@@ -42,6 +47,9 @@ public:
 protected:
     bool onInit() override
     {
+#if !defined(_WIN32)
+        prctl(PR_SET_PTRACER, PR_SET_PTRACER_ANY);
+#endif
         std::error_code ec;
         fs::current_path(args_.projectRoot, ec);
         std::string error;
@@ -60,12 +68,19 @@ protected:
         const fs::path lua = zio::scripting::LuaRuntime::bundlePath(args_.projectRoot);
         if (fs::exists(lua, ec) && !zio::scripting::LuaRuntime::instance().loadScripts(lua, &error))
             say("[error] " + error);
-        if (args_.managed && !args_.readyEvent.empty())
+        if (!args_.readyEvent.empty())
+        {
+#if defined(_WIN32)
             if (const HANDLE ready = OpenEventW(SYNCHRONIZE, FALSE, args_.readyEvent.c_str()))
             {
                 WaitForSingleObject(ready, 60000);
                 CloseHandle(ready);
             }
+#else
+            std::string go;
+            std::getline(std::cin, go);
+#endif
+        }
 
         auto* scene = zio::scene::SceneStack::instance().run<zio::scene3d::Scene3D>();
         if (!zio::scene3d::loadScene3DFile(*scene, args_.scene.string(), &error))
@@ -106,16 +121,16 @@ private:
 
 }
 
-bool parseDebugGame(int argc, wchar_t** argv, DebugGameArgs& args)
+bool parseDebugGame(const std::vector<fs::path>& argv, DebugGameArgs& args)
 {
-    if (argc < 5 || std::wstring(argv[1]) != L"--depurar")
+    if (argv.size() < 5 || argv[1] != fs::path("--depurar"))
         return false;
     args.projectRoot = argv[2];
     args.scene       = argv[3];
-    args.managed     = std::wstring(argv[4]) == L"cs";
-    args.lua         = std::wstring(argv[4]) == L"lua";
-    if (argc > 5)
-        args.readyEvent = argv[5];
+    args.managed     = argv[4] == fs::path("cs");
+    args.lua         = argv[4] == fs::path("lua");
+    if (argv.size() > 5)
+        args.readyEvent = argv[5].native();
     return true;
 }
 

@@ -1,12 +1,15 @@
 #include "debug/Debugger.h"
 #include "debug/GameOutput.h"
 
+#if defined(_WIN32)
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
+#endif
 
 #include <atomic>
+#include <chrono>
 #include <cstdlib>
 #include <deque>
 #include <map>
@@ -58,11 +61,15 @@ const zio::json::Array* arrayOf(const zio::json::Value* value)
     return value ? std::get_if<zio::json::Array>(&value->v) : nullptr;
 }
 
+void nap(int milliseconds) { std::this_thread::sleep_for(std::chrono::milliseconds(milliseconds)); }
+
 class ManagedDebugger final : public Debugger
 {
 public:
+    explicit ManagedDebugger(bool native = false) : native_(native) {}
     ~ManagedDebugger() override { stop(); }
 
+#if defined(_WIN32)
     bool start(const DebugLaunch& launch, std::string* error) override
     {
         stop();
@@ -123,6 +130,38 @@ public:
         return true;
     }
 
+#else
+    bool start(const DebugLaunch& launch, std::string* error) override
+    {
+        stop();
+        launch_ = launch;
+        wanted_ = launch.breakpoints;
+        quit_   = false;
+        const auto fail = [&](const char* message) {
+            if (error)
+                *error = message;
+            closeAll();
+            return false;
+        };
+        if (native_ && zio::process::findInPath("gdb").empty())
+            return fail("Falta gdb para depurar C++ (por ejemplo: sudo apt install gdb).");
+        if (!zio::process::spawn({launch.executable.string(), "--depurar", launch.projectRoot.string(), launch.scene.string(),
+                                  native_ ? "cpp" : "cs", "stdin"},
+                                 launch.projectRoot, true, true, game_))
+            return fail("No se pudo iniciar el juego para depurarlo.");
+        gameId_ = game_.pid;
+        gameOutput_.attach(game_.out);
+        game_.out = -1;
+        const std::vector<std::string> adapter =
+            native_ ? std::vector<std::string>{"gdb", "-q", "-nx", "-iex", "set debuginfod enabled off", "-i", "dap"}
+                    : std::vector<std::string>{launch.netcoredbg.string(), "--interpreter=vscode"};
+        if (!zio::process::spawn(adapter, launch.projectRoot, true, true, tool_))
+            return fail(native_ ? "No se pudo ejecutar gdb." : "No se pudo ejecutar netcoredbg.");
+        thread_ = std::thread([this]() { run(); });
+        return true;
+    }
+#endif
+
     void command(DebugCommand command) override
     {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -145,6 +184,7 @@ public:
     }
 
 private:
+#if defined(_WIN32)
     void closeAll()
     {
         for (HANDLE* process : {&tool_, &game_})
@@ -168,14 +208,59 @@ private:
         thread_id_ = 0;
     }
 
+    void writeTool(const std::string& message)
+    {
+        DWORD written = 0;
+        WriteFile(input_, message.data(), static_cast<DWORD>(message.size()), &written, nullptr);
+    }
+
+    bool readTool()
+    {
+        DWORD available = 0;
+        if (!PeekNamedPipe(output_, nullptr, 0, nullptr, &available, nullptr) || available == 0)
+            return false;
+        char chunk[4096];
+        DWORD read = 0;
+        if (!ReadFile(output_, chunk, sizeof(chunk), &read, nullptr) || read == 0)
+            return false;
+        buffer_.append(chunk, read);
+        return true;
+    }
+
+    bool alive()
+    {
+        return WaitForSingleObject(game_, 0) == WAIT_TIMEOUT && WaitForSingleObject(tool_, 0) == WAIT_TIMEOUT;
+    }
+
+    void letGameRun() { SetEvent(ready_); }
+#else
+    void closeAll()
+    {
+        zio::process::terminate(tool_);
+        zio::process::terminate(game_);
+        gameOutput_.close();
+        buffer_.clear();
+        pending_.clear();
+        commands_.clear();
+        thread_id_ = 0;
+    }
+
+    void writeTool(const std::string& message) { zio::process::writeAll(tool_.in, message); }
+
+    bool readTool() { return zio::process::readAvailable(tool_.out, buffer_); }
+
+    bool alive() { return !zio::process::finished(game_) && !zio::process::finished(tool_); }
+
+    void letGameRun() { zio::process::writeAll(game_.in, "go\n"); }
+#endif
+
     long long request(const std::string& command, const std::string& arguments)
     {
         const long long sequence = ++sequence_;
         const std::string body = "{\"seq\":" + std::to_string(sequence) + ",\"type\":\"request\",\"command\":\"" + command +
                                  "\",\"arguments\":" + arguments + "}";
         const std::string message = "Content-Length: " + std::to_string(body.size()) + "\r\n\r\n" + body;
-        DWORD written = 0;
-        WriteFile(input_, message.data(), static_cast<DWORD>(message.size()), &written, nullptr);
+        writeTool(message);
         return sequence;
     }
 
@@ -199,34 +284,23 @@ private:
                     continue;
                 }
             }
-            DWORD available = 0;
-            if (!PeekNamedPipe(output_, nullptr, 0, nullptr, &available, nullptr) || available == 0)
+            if (!readTool())
                 return std::nullopt;
-            char chunk[4096];
-            DWORD read = 0;
-            if (!ReadFile(output_, chunk, sizeof(chunk), &read, nullptr) || read == 0)
-                return std::nullopt;
-            buffer_.append(chunk, read);
         }
-    }
-
-    bool alive() const
-    {
-        return WaitForSingleObject(game_, 0) == WAIT_TIMEOUT && WaitForSingleObject(tool_, 0) == WAIT_TIMEOUT;
     }
 
     std::optional<zio::json::Value> call(const std::string& command, const std::string& arguments = "{}")
     {
         const long long sequence = request(command, arguments);
-        const ULONGLONG limit    = GetTickCount64() + 15000;
-        while (!quit_ && GetTickCount64() < limit)
+        const auto limit         = std::chrono::steady_clock::now() + std::chrono::seconds(15);
+        while (!quit_ && std::chrono::steady_clock::now() < limit)
         {
             auto message = receive();
             if (!message)
             {
                 if (!alive())
                     break;
-                Sleep(5);
+                nap(5);
                 continue;
             }
             if (textOf(member(&*message, "type")) == "response" && numberOf(member(&*message, "request_seq")) == sequence)
@@ -287,7 +361,8 @@ private:
             if (const auto scopes = call("scopes", "{\"frameId\":" + std::to_string(frameId) + "}"))
                 if (const auto* list = arrayOf(member(member(&*scopes, "body"), "scopes")))
                     for (const zio::json::Value& scope : *list)
-                        variables(stopped.variables, numberOf(member(&scope, "variablesReference")), 0);
+                        if (textOf(member(&scope, "name")) != "Registers")
+                            variables(stopped.variables, numberOf(member(&scope, "variablesReference")), 0);
         emit(std::move(stopped));
     }
 
@@ -302,6 +377,11 @@ private:
             for (const zio::json::Value& variable : *list)
             {
                 const std::string name = textOf(member(&variable, "name"));
+                if (native_ && depth == 1 && name == "value" && list->size() == 1)
+                {
+                    variables(out, numberOf(member(&variable, "variablesReference")), depth);
+                    continue;
+                }
                 out.push_back({name, textOf(member(&variable, "value")), depth});
                 if (depth == 0 && name == "this")
                     variables(out, numberOf(member(&variable, "variablesReference")), depth + 1);
@@ -322,22 +402,27 @@ private:
 
         if (!call("initialize", "{\"adapterID\":\"coreclr\",\"linesStartAt1\":true,\"columnsStartAt1\":true,"
                                 "\"pathFormat\":\"path\"}"))
-            return finish("netcoredbg no responde.");
+            return finish(native_ ? "gdb no responde (hace falta la versión 14 o posterior)." : "netcoredbg no responde.");
 
-        bool attached = false;
-        for (int attempt = 0; attempt < 100 && !attached && !quit_ && alive(); ++attempt)
+        if (native_)
+            request("attach", "{\"pid\":" + std::to_string(gameId_) + "}");
+        else
         {
-            Sleep(150);
-            const auto reply = call("attach", "{\"processId\":" + std::to_string(gameId_) + "}");
-            const auto* ok   = reply ? member(&*reply, "success") : nullptr;
-            const auto* flag = ok ? std::get_if<bool>(&ok->v) : nullptr;
-            attached         = flag && *flag;
+            bool attached = false;
+            for (int attempt = 0; attempt < 100 && !attached && !quit_ && alive(); ++attempt)
+            {
+                nap(150);
+                const auto reply = call("attach", "{\"processId\":" + std::to_string(gameId_) + "}");
+                const auto* ok   = reply ? member(&*reply, "success") : nullptr;
+                const auto* flag = ok ? std::get_if<bool>(&ok->v) : nullptr;
+                attached         = flag && *flag;
+            }
+            if (!attached)
+                return finish("No se pudo conectar el depurador de C# al juego.");
         }
-        if (!attached)
-            return finish("No se pudo conectar el depurador de C# al juego.");
         sendBreakpoints();
         call("configurationDone");
-        SetEvent(ready_);
+        letGameRun();
 
         while (!quit_ && alive())
         {
@@ -375,13 +460,19 @@ private:
                 message = receive();
             if (!message)
             {
-                Sleep(10);
+                nap(10);
                 continue;
             }
             const std::string event = textOf(member(&*message, "event"));
             const auto* body        = member(&*message, "body");
             if (event == "stopped")
-                inspect(numberOf(member(body, "threadId")));
+            {
+                const std::string reason = textOf(member(body, "reason"));
+                if (native_ && reason != "breakpoint" && reason != "step")
+                    call("continue", "{\"threadId\":" + std::to_string(numberOf(member(body, "threadId"))) + "}");
+                else
+                    inspect(numberOf(member(body, "threadId")));
+            }
             else if (event == "output")
                 emit({DebugEvent::Kind::Output, textOf(member(body, "output")), {}, {}});
             else if (event == "terminated" || event == "exited")
@@ -400,12 +491,19 @@ private:
     std::vector<Breakpoint> wanted_;
     bool changed_ = false;
 
+    const bool native_;
+#if defined(_WIN32)
     HANDLE game_   = nullptr;
     HANDLE tool_   = nullptr;
     HANDLE input_  = nullptr;
     HANDLE output_ = nullptr;
     HANDLE ready_  = nullptr;
     DWORD gameId_  = 0;
+#else
+    zio::process::Child game_;
+    zio::process::Child tool_;
+    long long gameId_ = 0;
+#endif
     std::string buffer_;
     std::deque<zio::json::Value> pending_;
     std::vector<std::string> sent_;
@@ -416,5 +514,9 @@ private:
 }
 
 std::unique_ptr<Debugger> createManagedDebugger() { return std::make_unique<ManagedDebugger>(); }
+
+#if !defined(_WIN32)
+std::unique_ptr<Debugger> createNativeDebugger() { return std::make_unique<ManagedDebugger>(true); }
+#endif
 
 }
