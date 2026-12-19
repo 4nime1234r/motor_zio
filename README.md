@@ -6,11 +6,25 @@
 
 Zio es un motor de juegos 2D y 3D escrito en C++20 para Windows y Linux. Renderiza con Vulkan e incluye un editor visual para montar escenas sin escribir código.
 
-Es un proyecto en desarrollo activo. La versión actual es la **0.5.0**.
+Es un proyecto en desarrollo activo. La versión actual es la **0.6.0**.
 
 Zio es de uso libre, pero no se puede vender: puedes usarlo y modificarlo gratis, dando crédito a su autor, y no puedes venderlo ni cobrar por él. Mira la sección [Licencia](#licencia).
 
+**Muy pronto añadiré una guía de cómo funcionan el código y el motor.**
+
 ## Capturas
+
+La pantalla de proyectos que aparece al abrir el editor.
+
+![La pantalla de proyectos que aparece al abrir el editor.](docs/capturas/7-proyectos.png)
+
+Las plantillas para empezar un proyecto.
+
+![Las plantillas para empezar un proyecto.](docs/capturas/8-plantillas.png)
+
+La pestaña Aprender, con la documentación y los atajos.
+
+![La pestaña Aprender, con la documentación y los atajos.](docs/capturas/9-aprender.png)
 
 El editor: jerarquía, visor 3D con cielo y luces, inspector y archivos del proyecto.
 
@@ -35,6 +49,26 @@ La pestaña Errores dice qué falla, dónde, y ofrece arreglarlo.
 Los objetos que se pueden crear.
 
 ![Los objetos que se pueden crear.](docs/capturas/6-objetos.png)
+
+2D: mosaicos, sprites animados, partículas y física (`projects/Prueba2D`).
+
+![2D: mosaicos, sprites animados, partículas y física (`projects/Prueba2D`).](docs/capturas/10-2d.png)
+
+Física 3D: cuerpos rígidos, rebote, fricción y sombras (`projects/PruebaFisica`).
+
+![Física 3D: cuerpos rígidos, rebote, fricción y sombras (`projects/PruebaFisica`).](docs/capturas/11-fisica.png)
+
+Materiales PBR, emisivos con bloom, luces, niebla y transparencia (`projects/PruebaMateriales`).
+
+![Materiales PBR, emisivos con bloom, luces, niebla y transparencia (`projects/PruebaMateriales`).](docs/capturas/12-materiales.png)
+
+Una escena 3D cargada desde JSON, con texturas y transparencias (`projects/Prueba3D`).
+
+![Una escena 3D cargada desde JSON, con texturas y transparencias (`projects/Prueba3D`).](docs/capturas/13-escena3d.png)
+
+La librería de interfaz propia, `zio::ui` (`projects/PruebaUI`).
+
+![La librería de interfaz propia, `zio::ui` (`projects/PruebaUI`).](docs/capturas/14-interfaz.png)
 
 ## Características
 
@@ -116,6 +150,15 @@ Al exportar puedes dividir el paquete en partes de un tamaño fijo, o sacar solo
 ## Editor
 
 El editor vive en `tools/zio_editor` y está hecho con `zio::ui`.
+
+**Pantalla de proyectos**
+
+Al abrir el editor sin indicar un proyecto aparece la lista de proyectos, y desde dentro se vuelve con **Proyecto > Lista de proyectos**.
+
+- Cada proyecto muestra su ruta, sus lenguajes y la fecha del último cambio, y al seleccionarlo, su autor, versión, escenas y scripts.
+- Crear, abrir, buscar proyectos en una carpeta, importar y jugar un juego exportado, filtrar y ordenar.
+- Editar, abrir en el editor de código, abrir la carpeta, duplicar y quitar de la lista (no borra nada del disco).
+- Plantillas, enlaces a la documentación, atajos de teclado y qué lenguajes están listos para usar.
 
 **Proyectos y escenas**
 - Proyectos recientes en el menú y plantillas al crear uno nuevo.
@@ -268,7 +311,7 @@ public class Girar : Script
 
 En el editor, **Proyecto > Compilar scripts** los compila con `dotnet`, muestra los errores en la pestaña Salida y deja los scripts disponibles en el Inspector. Desde un juego propio: `zio::scripting::DotNetRuntime::instance().start(carpeta)`, `buildScripts(proyecto, ...)` y `loadScripts(...)`. En C# se pueden leer y cambiar la posición, rotación y escala del nodo, crear y destruir nodos (`Node.Create`, `Destroy`, `FindChild`, `Instantiate`), usar la física 3D (`Body`, `Physics`), reproducir sonidos (`Audio.Play`), cargar escenas (`Scenes.Load`), leer teclado y ratón, y escribir en el registro con `Log.Info`.
 
-La carpeta `projects/` contiene ejemplos completos, entre ellos `Prueba3D`, una escena 3D con sombras y transparencias, y `PruebaUI`, una pantalla con la librería de interfaz propia.
+La carpeta `projects/` contiene ejemplos completos: `Prueba2D` (2D), `Prueba3D` (escena 3D), `PruebaFisica` (física 3D), `PruebaMateriales` (materiales y efectos), `PruebaUI` (la librería de interfaz), `PruebaEscena` y `CLI`.
 
 ## Limitaciones actuales
 
