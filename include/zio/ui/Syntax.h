@@ -38,6 +38,7 @@ struct Diagnostic
     std::size_t column = 0;
     bool error         = true;
     std::string message;
+    std::string code;
 };
 
 ZIO_API CodeLanguage languageForExtension(std::string_view extension);

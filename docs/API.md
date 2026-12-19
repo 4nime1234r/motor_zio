@@ -3007,6 +3007,7 @@ struct Diagnostic
     std::size_t column = 0;
     bool error         = true;
     std::string message;
+    std::string code;
 };
 CodeLanguage languageForExtension(std::string_view extension);
 std::vector<std::vector<TextSpan>> highlightCode(std::string_view text, CodeLanguage language,

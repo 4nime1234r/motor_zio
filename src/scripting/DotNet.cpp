@@ -26,6 +26,20 @@
 #include <windows.h>
 #include <shellapi.h>
 
+#define ZIO_HOST_TEXT(value) L##value
+
+#else
+
+#include <dlfcn.h>
+
+#include "internal/Process.h"
+
+#define ZIO_HOST_TEXT(value) value
+#define __cdecl
+#define __stdcall
+
+#endif
+
 namespace fs = std::filesystem;
 
 namespace zio::scripting
@@ -35,18 +49,19 @@ namespace
 {
 
 using HostfxrHandle = void*;
+using HostChar      = std::filesystem::path::value_type;
 
 struct HostfxrInitParams
 {
     std::size_t size;
-    const wchar_t* hostPath;
-    const wchar_t* dotnetRoot;
+    const HostChar* hostPath;
+    const HostChar* dotnetRoot;
 };
 
-using InitializeFn         = int(__cdecl*)(const wchar_t*, const HostfxrInitParams*, HostfxrHandle*);
+using InitializeFn         = int(__cdecl*)(const HostChar*, const HostfxrInitParams*, HostfxrHandle*);
 using GetDelegateFn        = int(__cdecl*)(HostfxrHandle, int, void**);
 using CloseFn              = int(__cdecl*)(HostfxrHandle);
-using LoadAssemblyFn       = int(__stdcall*)(const wchar_t*, const wchar_t*, const wchar_t*, const wchar_t*, void*, void**);
+using LoadAssemblyFn       = int(__stdcall*)(const HostChar*, const HostChar*, const HostChar*, const HostChar*, void*, void**);
 
 constexpr int kLoadAssemblyAndGetFunctionPointer = 5;
 
@@ -641,14 +656,34 @@ void __cdecl apiLoadScene(const char* path, int length)
     host::requestScene(text(path, length));
 }
 
+#if defined(ZIO_PLATFORM_WINDOWS)
+constexpr const char* kHostfxrFile = "hostfxr.dll";
+#else
+constexpr const char* kHostfxrFile = "libhostfxr.so";
+#endif
+
+fs::path findDotnet();
+
 fs::path findHostfxr()
 {
     std::vector<fs::path> roots;
     if (const char* env = std::getenv("DOTNET_ROOT"))
         roots.push_back(fs::path(env));
+#if defined(ZIO_PLATFORM_WINDOWS)
     if (const char* env = std::getenv("ProgramFiles"))
         roots.push_back(fs::path(env) / "dotnet");
     roots.push_back("C:\\Program Files\\dotnet");
+#else
+    if (const char* env = std::getenv("HOME"))
+        roots.push_back(fs::path(env) / ".dotnet");
+    if (const fs::path tool = findDotnet(); !tool.empty())
+    {
+        std::error_code resolved;
+        roots.push_back(fs::canonical(tool, resolved).parent_path());
+    }
+    for (const char* place : {"/usr/share/dotnet", "/usr/lib/dotnet", "/usr/lib64/dotnet", "/usr/local/share/dotnet"})
+        roots.emplace_back(place);
+#endif
 
     for (const fs::path& root : roots)
     {
@@ -682,11 +717,11 @@ fs::path findHostfxr()
                 else
                     break;
             }
-            if (version.empty() || !fs::exists(entry.path() / "hostfxr.dll", ec))
+            if (version.empty() || !fs::exists(entry.path() / kHostfxrFile, ec))
                 continue;
             if (best.empty() || version > bestVersion)
             {
-                best        = entry.path() / "hostfxr.dll";
+                best        = entry.path() / kHostfxrFile;
                 bestVersion = version;
             }
         }
@@ -696,16 +731,33 @@ fs::path findHostfxr()
     return {};
 }
 
+#if defined(ZIO_PLATFORM_WINDOWS)
+
 std::wstring quoted(const fs::path& path)
 {
     return L"\"" + path.wstring() + L"\"";
 }
 
+void* openLibrary(const fs::path& path) { return LoadLibraryW(path.c_str()); }
+
+void* symbol(void* library, const char* name)
+{
+    return reinterpret_cast<void*>(GetProcAddress(static_cast<HMODULE>(library), name));
+}
+
+#else
+
+void* openLibrary(const fs::path& path) { return dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL); }
+
+void* symbol(void* library, const char* name) { return dlsym(library, name); }
+
+#endif
+
 }
 
 struct DotNetRuntime::Impl
 {
-    HMODULE hostfxr = nullptr;
+    void* hostfxr = nullptr;
     LoadAssemblyFn loadAssembly = nullptr;
     fs::path workDir;
     fs::path bridge;
@@ -714,9 +766,9 @@ struct DotNetRuntime::Impl
     std::vector<std::string> names;
 
     int(__stdcall* initialize)(void*)                     = nullptr;
-    int(__stdcall* loadScripts)(const wchar_t*)           = nullptr;
-    int(__stdcall* listScripts)(wchar_t*, int)            = nullptr;
-    int(__stdcall* createScript)(const wchar_t*)          = nullptr;
+    int(__stdcall* loadScripts)(const char16_t*)           = nullptr;
+    int(__stdcall* listScripts)(char16_t*, int)            = nullptr;
+    int(__stdcall* createScript)(const char16_t*)          = nullptr;
     void(__stdcall* startScript)(int, void*)              = nullptr;
     void(__stdcall* updateScript)(int, float)             = nullptr;
     void(__stdcall* destroyScript)(int)                   = nullptr;
@@ -724,14 +776,15 @@ struct DotNetRuntime::Impl
     NativeApi api{};
 
     template <class Fn>
-    bool bind(const wchar_t* method, Fn& target, std::string* error)
+    bool bind(const HostChar* method, Fn& target, std::string* error)
     {
         void* fn = nullptr;
-        const int rc = loadAssembly(bridge.c_str(), L"Zio.Bridge, ZioScripting", method, reinterpret_cast<const wchar_t*>(-1), nullptr, &fn);
+        const int rc = loadAssembly(bridge.c_str(), ZIO_HOST_TEXT("Zio.Bridge, ZioScripting"), method,
+                                    reinterpret_cast<const HostChar*>(-1), nullptr, &fn);
         if (rc != 0 || !fn)
         {
             if (error)
-                *error = "No se encontro el metodo administrado " + std::string(method, method + wcslen(method));
+                *error = "No se encontro el metodo administrado " + fs::path(method).string();
             return false;
         }
         target = reinterpret_cast<Fn>(fn);
@@ -746,10 +799,10 @@ struct DotNetRuntime::Impl
         const int needed = listScripts(nullptr, 0);
         if (needed <= 0)
             return;
-        std::wstring buffer(static_cast<std::size_t>(needed) + 1, L'\0');
+        std::u16string buffer(static_cast<std::size_t>(needed) + 1, u'\0');
         listScripts(buffer.data(), needed + 1);
         std::string joined;
-        for (const wchar_t c : buffer.substr(0, static_cast<std::size_t>(needed)))
+        for (const char16_t c : buffer.substr(0, static_cast<std::size_t>(needed)))
             joined += c < 128 ? static_cast<char>(c) : '_';
         std::size_t start = 0;
         while (start <= joined.size())
@@ -879,15 +932,15 @@ bool DotNetRuntime::start(const fs::path& workDir, std::string* error)
     const fs::path fxrPath = findHostfxr();
     if (fxrPath.empty())
         return fail("No se encontro el runtime de .NET. Instala el runtime de .NET 8 o superior.");
-    impl_->hostfxr = LoadLibraryW(fxrPath.c_str());
+    impl_->hostfxr = openLibrary(fxrPath);
     if (!impl_->hostfxr)
-        return fail("No se pudo cargar hostfxr.dll");
+        return fail(std::string("No se pudo cargar ") + kHostfxrFile);
 
-    auto init   = reinterpret_cast<InitializeFn>(GetProcAddress(impl_->hostfxr, "hostfxr_initialize_for_runtime_config"));
-    auto getDel = reinterpret_cast<GetDelegateFn>(GetProcAddress(impl_->hostfxr, "hostfxr_get_runtime_delegate"));
-    auto close  = reinterpret_cast<CloseFn>(GetProcAddress(impl_->hostfxr, "hostfxr_close"));
+    auto init   = reinterpret_cast<InitializeFn>(symbol(impl_->hostfxr, "hostfxr_initialize_for_runtime_config"));
+    auto getDel = reinterpret_cast<GetDelegateFn>(symbol(impl_->hostfxr, "hostfxr_get_runtime_delegate"));
+    auto close  = reinterpret_cast<CloseFn>(symbol(impl_->hostfxr, "hostfxr_close"));
     if (!init || !getDel || !close)
-        return fail("hostfxr.dll no es compatible");
+        return fail(std::string(kHostfxrFile) + " no es compatible");
 
     HostfxrHandle context = nullptr;
     const fs::path config = workDir / "ZioScripting.runtimeconfig.json";
@@ -906,13 +959,13 @@ bool DotNetRuntime::start(const fs::path& workDir, std::string* error)
     impl_->loadAssembly = reinterpret_cast<LoadAssemblyFn>(loader);
 
     std::string bindError;
-    if (!impl_->bind(L"Initialize", impl_->initialize, &bindError) ||
-        !impl_->bind(L"LoadScripts", impl_->loadScripts, &bindError) ||
-        !impl_->bind(L"ListScripts", impl_->listScripts, &bindError) ||
-        !impl_->bind(L"CreateScript", impl_->createScript, &bindError) ||
-        !impl_->bind(L"StartScript", impl_->startScript, &bindError) ||
-        !impl_->bind(L"UpdateScript", impl_->updateScript, &bindError) ||
-        !impl_->bind(L"DestroyScript", impl_->destroyScript, &bindError))
+    if (!impl_->bind(ZIO_HOST_TEXT("Initialize"), impl_->initialize, &bindError) ||
+        !impl_->bind(ZIO_HOST_TEXT("LoadScripts"), impl_->loadScripts, &bindError) ||
+        !impl_->bind(ZIO_HOST_TEXT("ListScripts"), impl_->listScripts, &bindError) ||
+        !impl_->bind(ZIO_HOST_TEXT("CreateScript"), impl_->createScript, &bindError) ||
+        !impl_->bind(ZIO_HOST_TEXT("StartScript"), impl_->startScript, &bindError) ||
+        !impl_->bind(ZIO_HOST_TEXT("UpdateScript"), impl_->updateScript, &bindError) ||
+        !impl_->bind(ZIO_HOST_TEXT("DestroyScript"), impl_->destroyScript, &bindError))
         return fail(bindError);
 
     impl_->api.getPosition      = apiGetPosition;
@@ -996,7 +1049,7 @@ bool DotNetRuntime::loadScripts(const fs::path& scriptsDll, std::string* error)
             *error = "El runtime de C# no esta iniciado.";
         return false;
     }
-    const int result = impl_->loadScripts(scriptsDll.c_str());
+    const int result = impl_->loadScripts(scriptsDll.u16string().c_str());
     ++impl_->generation;
     if (result < 0)
     {
@@ -1015,7 +1068,7 @@ int DotNetRuntime::createScript(const std::string& name)
 {
     if (!impl_->running)
         return 0;
-    const std::wstring wide(name.begin(), name.end());
+    const std::u16string wide(name.begin(), name.end());
     return impl_->createScript(wide.c_str());
 }
 
@@ -1052,6 +1105,7 @@ namespace
 
 fs::path findDotnet()
 {
+#if defined(ZIO_PLATFORM_WINDOWS)
     wchar_t buffer[MAX_PATH];
     if (SearchPathW(nullptr, L"dotnet", L".exe", MAX_PATH, buffer, nullptr) != 0)
         return buffer;
@@ -1066,6 +1120,19 @@ fs::path findDotnet()
             return candidate;
     }
     return {};
+#else
+    if (fs::path found = zio::process::findInPath("dotnet"); !found.empty())
+        return found;
+    std::error_code ec;
+    for (const char* variable : {"DOTNET_ROOT", "HOME"})
+        if (const char* root = std::getenv(variable); root && *root)
+        {
+            const fs::path candidate = fs::path(root) / (std::string(variable) == "HOME" ? ".dotnet/dotnet" : "dotnet");
+            if (fs::exists(candidate, ec))
+                return candidate;
+        }
+    return {};
+#endif
 }
 
 }
@@ -1082,6 +1149,7 @@ fs::path DotNetRuntime::scriptsDllPath(const fs::path& projectDir)
 
 bool DotNetRuntime::installSdk(std::string* error)
 {
+#if defined(ZIO_PLATFORM_WINDOWS)
     const HINSTANCE result =
         ShellExecuteW(nullptr, L"open", L"cmd.exe", L"/k winget install --id Microsoft.DotNet.SDK.8 -e", nullptr, SW_SHOWNORMAL);
     if (reinterpret_cast<INT_PTR>(result) <= 32)
@@ -1091,6 +1159,11 @@ bool DotNetRuntime::installSdk(std::string* error)
         return false;
     }
     return true;
+#else
+    if (error)
+        *error = "Instala el SDK de .NET 8 con el gestor de paquetes de tu sistema, por ejemplo: sudo apt install dotnet-sdk-8.0";
+    return false;
+#endif
 }
 
 namespace
@@ -1158,6 +1231,7 @@ bool DotNetRuntime::buildScripts(const fs::path& projectDir, const std::function
     if (!writeProjectFiles(projectDir, rt.impl_->bridge))
         return fail("No se pudo escribir Scripts.csproj");
 
+#if defined(ZIO_PLATFORM_WINDOWS)
     SetEnvironmentVariableW(L"DOTNET_NOLOGO", L"1");
     SetEnvironmentVariableW(L"DOTNET_CLI_TELEMETRY_OPTOUT", L"1");
     SetEnvironmentVariableW(L"DOTNET_SKIP_FIRST_TIME_EXPERIENCE", L"1");
@@ -1215,6 +1289,21 @@ bool DotNetRuntime::buildScripts(const fs::path& projectDir, const std::function
     CloseHandle(process.hThread);
     CloseHandle(process.hProcess);
 
+#else
+    setenv("DOTNET_NOLOGO", "1", 1);
+    setenv("DOTNET_CLI_TELEMETRY_OPTOUT", "1", 1);
+    setenv("DOTNET_SKIP_FIRST_TIME_EXPERIENCE", "1", 1);
+    std::vector<std::string> command = {findDotnet().string(), "build", (projectDir / "Scripts.csproj").string(),
+                                        "-c", debug ? "Debug" : "Release", "-p:DebugType=portable"};
+    if (debug)
+        command.push_back("-p:Optimize=false");
+    command.insert(command.end(), {"-o", (projectDir / ".zio" / (debug ? "csharp-debug" : "bin")).string(), "--nologo",
+                                   "-v", "q", "-nodeReuse:false"});
+    const int exitCode = zio::process::run(command, work, onLine);
+    if (exitCode < 0)
+        return fail("No se pudo ejecutar dotnet");
+#endif
+
     if (exitCode != 0)
         return fail("La compilacion de los scripts de C# fallo.");
     if (!fs::exists(projectDir / ".zio" / (debug ? "csharp-debug" : "bin") / "Scripts.dll", ec))
@@ -1224,51 +1313,3 @@ bool DotNetRuntime::buildScripts(const fs::path& projectDir, const std::function
 
 }
 
-#else
-
-namespace zio::scripting
-{
-
-struct DotNetRuntime::Impl
-{
-};
-
-DotNetRuntime::DotNetRuntime() : impl_(std::make_unique<Impl>()) {}
-DotNetRuntime::~DotNetRuntime() = default;
-DotNetRuntime& DotNetRuntime::instance()
-{
-    static DotNetRuntime runtime;
-    return runtime;
-}
-bool DotNetRuntime::embeddedBridgeAvailable() { return false; }
-bool DotNetRuntime::start(const std::filesystem::path&, std::string* error)
-{
-    if (error)
-        *error = "Los scripts de C# solo estan disponibles en Windows.";
-    return false;
-}
-bool DotNetRuntime::running() const { return false; }
-bool DotNetRuntime::loadScripts(const std::filesystem::path&, std::string*) { return false; }
-std::vector<std::string> DotNetRuntime::scriptNames() const { return {}; }
-unsigned DotNetRuntime::generation() const { return 0; }
-std::filesystem::path DotNetRuntime::bridgePath() const { return {}; }
-bool DotNetRuntime::dotnetSdkAvailable() { return false; }
-bool DotNetRuntime::buildScripts(const std::filesystem::path&, const std::function<void(const std::string&)>&, std::string*, bool) { return false; }
-std::filesystem::path DotNetRuntime::scriptsDllPath(const std::filesystem::path& projectDir) { return projectDir / ".zio" / "bin" / "Scripts.dll"; }
-bool DotNetRuntime::installSdk(std::string* error)
-{
-    if (error)
-        *error = "Los scripts de C# solo estan disponibles en Windows.";
-    return false;
-}
-void DotNetRuntime::prepareProject(const std::filesystem::path&) {}
-std::vector<std::string> DotNetRuntime::takeLog() { return host::takeLog(); }
-std::string DotNetRuntime::takeSceneRequest() { return host::takeSceneRequest(); }
-int DotNetRuntime::createScript(const std::string&) { return 0; }
-void DotNetRuntime::startScript(int, void*) {}
-void DotNetRuntime::updateScript(int, float) {}
-void DotNetRuntime::destroyScript(int) {}
-
-}
-
-#endif

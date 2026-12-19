@@ -26,8 +26,11 @@ Kind kindOf(const zio::ui::Diagnostic& diagnostic)
     return extension == ".cs" ? Kind::CSharp : extension == ".lua" ? Kind::Lua : Kind::Cpp;
 }
 
-std::string codeOf(const std::string& message)
+std::string codeOf(const zio::ui::Diagnostic& diagnostic)
 {
+    if (!diagnostic.code.empty())
+        return diagnostic.code;
+    const std::string& message = diagnostic.message;
     const std::size_t colon = message.find(':');
     if (colon == std::string::npos || colon < 3 || colon > 8)
         return {};
@@ -66,7 +69,7 @@ std::string wrongName(const zio::ui::Diagnostic& diagnostic)
 {
     const std::string& message           = diagnostic.message;
     const std::vector<std::string> words = quotedWords(message);
-    const std::string code               = codeOf(message);
+    const std::string code               = codeOf(diagnostic);
     if (code == "C2065" || code == "C3861" || code == "C2039" || code == "CS0103" || code == "CS0246")
         return words.empty() ? std::string() : shortName(words.front());
     if (code == "CS1061" || code == "CS0117")
@@ -78,7 +81,7 @@ std::string wrongName(const zio::ui::Diagnostic& diagnostic)
 
 bool missingSemicolon(const zio::ui::Diagnostic& diagnostic)
 {
-    const std::string code = codeOf(diagnostic.message);
+    const std::string code = codeOf(diagnostic);
     return code == "CS1002" ||
            ((code == "C2143" || code == "C2146") && diagnostic.message.find("';'") != std::string::npos);
 }
@@ -206,7 +209,10 @@ std::optional<QuickFix> fixSemicolon(const zio::ui::Diagnostic& diagnostic, Line
 {
     std::size_t index = diagnostic.line - 1;
     std::size_t at    = 0;
-    if (kind == Kind::CSharp && diagnostic.column > 0 && diagnostic.column - 1 <= lines.list[index].size())
+    const bool exact = kind == Kind::CSharp || !diagnostic.code.empty();
+    if (exact && diagnostic.column > 0 && diagnostic.column - 1 <= lines.list[index].size() &&
+        (kind == Kind::CSharp ||
+         lines.list[index].substr(0, diagnostic.column - 1).find_first_not_of(" \t") != std::string::npos))
         at = diagnostic.column - 1;
     else
     {
@@ -329,7 +335,7 @@ std::string standardImport(const std::string& name, Kind kind)
 
 std::optional<QuickFix> fixImport(const zio::ui::Diagnostic& diagnostic, const std::string& source, Lines lines, Kind kind)
 {
-    const std::string code = codeOf(diagnostic.message);
+    const std::string code = codeOf(diagnostic);
     const std::vector<std::string> words = quotedWords(diagnostic.message);
     if (words.empty())
         return std::nullopt;
@@ -365,7 +371,7 @@ std::optional<QuickFix> fixImport(const zio::ui::Diagnostic& diagnostic, const s
 
 std::optional<QuickFix> fixClosing(const zio::ui::Diagnostic& diagnostic, Lines lines, Kind kind)
 {
-    const std::string code = codeOf(diagnostic.message);
+    const std::string code = codeOf(diagnostic);
     if (code == "C1075" || code == "CS1513")
     {
         while (!lines.list.empty() && lines.list.back().empty())
@@ -387,7 +393,7 @@ std::optional<QuickFix> fixClosing(const zio::ui::Diagnostic& diagnostic, Lines 
 
 std::optional<QuickFix> fixQuote(const zio::ui::Diagnostic& diagnostic, Lines lines, Kind kind)
 {
-    const std::string code = codeOf(diagnostic.message);
+    const std::string code = codeOf(diagnostic);
     if (code != "C2001" && code != "CS1010" && diagnostic.message.find("unfinished string") == std::string::npos)
         return std::nullopt;
     std::string& line = lines.list[diagnostic.line - 1];
@@ -469,7 +475,7 @@ std::optional<QuickFix> fixLuaHabits(const zio::ui::Diagnostic& diagnostic, Line
 
 std::optional<QuickFix> fixSharpTypes(const zio::ui::Diagnostic& diagnostic, Lines lines)
 {
-    const std::string code = codeOf(diagnostic.message);
+    const std::string code = codeOf(diagnostic);
     std::string& line      = lines.list[diagnostic.line - 1];
     if (code != "CS0664" && !(code == "CS0266" && diagnostic.message.find("\"float\"") != std::string::npos))
         return std::nullopt;
@@ -510,7 +516,7 @@ std::optional<QuickFix> fixSharpTypes(const zio::ui::Diagnostic& diagnostic, Lin
 
 std::optional<QuickFix> fixExtraBrace(const zio::ui::Diagnostic& diagnostic, Lines lines)
 {
-    const std::string code = codeOf(diagnostic.message);
+    const std::string code = codeOf(diagnostic);
     if (code != "CS1022" && code != "C2059" && code != "C2143")
         return std::nullopt;
     const std::string& line = lines.list[diagnostic.line - 1];
@@ -615,7 +621,7 @@ ErrorReport describeError(const zio::ui::Diagnostic& diagnostic)
 {
     const Kind kind            = kindOf(diagnostic);
     const std::string& message = diagnostic.message;
-    const std::string code     = codeOf(message);
+    const std::string code     = codeOf(diagnostic);
     const std::string name     = wrongName(diagnostic);
     const auto has             = [&](const char* text) { return message.find(text) != std::string::npos; };
 

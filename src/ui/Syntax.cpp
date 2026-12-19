@@ -65,6 +65,77 @@ bool parseNumber(std::string_view text, std::size_t& value)
     return true;
 }
 
+void plainQuotes(std::string& text)
+{
+    for (const char* curly : {"\xe2\x80\x98", "\xe2\x80\x99"})
+        for (std::size_t at = text.find(curly); at != std::string::npos; at = text.find(curly, at))
+            text.replace(at, 3, "'");
+}
+
+std::string firstQuoted(const std::string& text, std::size_t from)
+{
+    const std::size_t open = text.find('\'', from);
+    const std::size_t close = open == std::string::npos ? open : text.find('\'', open + 1);
+    return close == std::string::npos ? std::string() : text.substr(open + 1, close - open - 1);
+}
+
+void classifyGnu(Diagnostic& diagnostic)
+{
+    std::string& message = diagnostic.message;
+    const auto has       = [&](const char* text) { return message.find(text) != std::string::npos; };
+    if (has("expected ';'"))
+        diagnostic.code = "C2143";
+    else if (has("was not declared in this scope") || has("use of undeclared identifier") || has("does not name a") ||
+             has("unknown type name"))
+        diagnostic.code = "C2065";
+    else if (has("has no member named") || has("is not a member of") || has("no member named"))
+    {
+        diagnostic.code = "C2039";
+        const std::size_t after = message.find("member named");
+        if (after != std::string::npos)
+            if (const std::string member = firstQuoted(message, after); !member.empty())
+                message = "'" + member + "': " + message;
+    }
+    else if (has("No such file or directory") || has("file not found"))
+        diagnostic.code = "C1083";
+    else if (has("expected '}'"))
+        diagnostic.code = "C1075";
+    else if (has("expected class-name"))
+        diagnostic.code = "C2504";
+    else if (has("missing terminating"))
+        diagnostic.code = "C2001";
+    else if (has("cannot convert") || has("invalid conversion") || has("no viable conversion"))
+        diagnostic.code = "C2440";
+}
+
+std::optional<Diagnostic> parseGnu(std::string_view line)
+{
+    for (const auto& [marker, isError] : {std::pair<std::string_view, bool>{": error: ", true},
+                                          {": fatal error: ", true},
+                                          {": warning: ", false}})
+    {
+        const std::size_t at = line.find(marker);
+        if (at == std::string_view::npos)
+            continue;
+        std::string_view position = line.substr(0, at);
+        Diagnostic diagnostic;
+        const std::size_t last = position.rfind(':');
+        if (last == std::string_view::npos || !parseNumber(position.substr(last + 1), diagnostic.column))
+            continue;
+        position               = position.substr(0, last);
+        const std::size_t prev = position.rfind(':');
+        if (prev == std::string_view::npos || prev == 0 || !parseNumber(position.substr(prev + 1), diagnostic.line))
+            continue;
+        diagnostic.file    = std::string(position.substr(0, prev));
+        diagnostic.error   = isError;
+        diagnostic.message = std::string(line.substr(at + marker.size()));
+        plainQuotes(diagnostic.message);
+        classifyGnu(diagnostic);
+        return diagnostic;
+    }
+    return std::nullopt;
+}
+
 }
 
 CodeLanguage languageForExtension(std::string_view extension)
@@ -237,7 +308,7 @@ std::optional<Diagnostic> parseDiagnostic(std::string_view line)
         diagnostic.message = std::string(message);
         return diagnostic;
     }
-    return std::nullopt;
+    return parseGnu(line);
 }
 
 }

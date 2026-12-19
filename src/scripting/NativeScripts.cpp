@@ -540,50 +540,323 @@ bool NativeScripts::loaded() const
 
 #else
 
+#include <dlfcn.h>
+
+#include "internal/Process.h"
+
 namespace zio::scripting
 {
 
+namespace
+{
+
+std::mutex gSdkMutex;
+
+fs::path workDir(const fs::path& projectDir, const char* kind)
+{
+    return projectDir / ".zio" / kind;
+}
+
+fs::path dataDir()
+{
+    if (const char* data = std::getenv("XDG_DATA_HOME"); data && *data)
+        return fs::path(data) / "ZioEditor";
+    if (const char* home = std::getenv("HOME"); home && *home)
+        return fs::path(home) / ".local" / "share" / "ZioEditor";
+    return fs::temp_directory_path() / "ZioEditor";
+}
+
+fs::path findCompiler()
+{
+    if (const char* chosen = std::getenv("CXX"); chosen && *chosen)
+        return zio::process::findInPath(chosen);
+    for (const char* name : {"c++", "g++", "clang++"})
+        if (fs::path found = zio::process::findInPath(name); !found.empty())
+            return found;
+    return {};
+}
+
+std::string sdkTag()
+{
+    std::error_code ec;
+    const fs::path exe = zio::process::selfPath();
+    std::uint64_t hash = 1469598103934665603ull;
+    const auto mix     = [&](std::uint64_t value) { hash = (hash ^ value) * 1099511628211ull; };
+    mix(static_cast<std::uint64_t>(fs::file_size(exe, ec)));
+    mix(static_cast<std::uint64_t>(fs::last_write_time(exe, ec).time_since_epoch().count()));
+    for (const char c : exe.string())
+        mix(static_cast<unsigned char>(c));
+    char text[32];
+    std::snprintf(text, sizeof(text), "%016llx", static_cast<unsigned long long>(hash));
+    return text;
+}
+
+bool ensureSdk(fs::path* sdkOut, std::string* error)
+{
+    std::lock_guard<std::mutex> lock(gSdkMutex);
+    const fs::path dir = dataDir() / "sdk" / sdkTag();
+    std::error_code ec;
+    if (!fs::exists(dir / "ready", ec))
+    {
+        fs::remove_all(dir, ec);
+        int count            = 0;
+        const SdkFile* files = sdkFiles(count);
+        for (int i = 0; i < count; ++i)
+        {
+            const fs::path target = dir / "include" / files[i].path;
+            fs::create_directories(target.parent_path(), ec);
+            std::ofstream out(target, std::ios::binary | std::ios::trunc);
+            if (!out)
+            {
+                if (error)
+                    *error = "No se pudo escribir " + target.string();
+                return false;
+            }
+            out.write(reinterpret_cast<const char*>(files[i].data), static_cast<std::streamsize>(files[i].size));
+        }
+        std::ofstream(dir / "ready").put('1');
+    }
+    *sdkOut = dir;
+    return true;
+}
+
+std::vector<fs::path> sourceFiles(const fs::path& projectDir)
+{
+    std::vector<fs::path> out;
+    std::error_code ec;
+    const fs::path scripts = projectDir / "assets" / "scripts";
+    if (!fs::is_directory(scripts, ec))
+        return out;
+    for (const auto& entry : fs::recursive_directory_iterator(scripts, ec))
+    {
+        const std::string ext = entry.path().extension().string();
+        if (entry.is_regular_file() && (ext == ".cpp" || ext == ".cc"))
+            out.push_back(entry.path());
+    }
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
+}
+
 struct NativeScripts::Impl
 {
+    struct Module
+    {
+        void* handle = nullptr;
+        fs::path file;
+        std::vector<std::string> names;
+    };
+
+    mutable std::mutex mutex;
+    Module current;
+    std::vector<Module> retired;
+    unsigned generation = 0;
+
+    static void close(Module& module)
+    {
+        dlclose(module.handle);
+        std::error_code ec;
+        fs::remove(module.file, ec);
+    }
+
+    static void release(Module& module, std::vector<Module>& keep)
+    {
+        if (!module.handle)
+            return;
+        Registry& registry = Registry::instance();
+        for (const std::string& name : module.names)
+            registry.remove(name);
+        if (registry.inUse(module.names))
+            keep.push_back(std::move(module));
+        else
+            close(module);
+        module = Module{};
+    }
+
+    void sweepRetired()
+    {
+        std::vector<Module> pending = std::move(retired);
+        retired.clear();
+        for (Module& module : pending)
+        {
+            if (Registry::instance().inUse(module.names))
+                retired.push_back(std::move(module));
+            else
+                close(module);
+        }
+    }
 };
 
 NativeScripts::NativeScripts() : impl_(std::make_unique<Impl>()) {}
 NativeScripts::~NativeScripts() = default;
+
 NativeScripts& NativeScripts::instance()
 {
     static NativeScripts* scripts = new NativeScripts;
     return *scripts;
 }
+
 bool NativeScripts::toolchainAvailable(std::string* problem)
 {
+    if (!findCompiler().empty())
+        return true;
     if (problem)
-        *problem = "Los scripts de C++ del editor solo estan disponibles en Windows.";
+        *problem = "Falta el compilador de C++ (g++ o clang++).";
     return false;
 }
+
 bool NativeScripts::installToolchain(std::string* error)
 {
     if (error)
-        *error = "Los scripts de C++ del editor solo estan disponibles en Windows.";
+        *error = "Instala el compilador de C++ con el gestor de paquetes de tu sistema, por ejemplo: sudo apt install g++";
     return false;
 }
-fs::path NativeScripts::scriptsDllPath(const fs::path& projectDir) { return projectDir / ".zio" / "cpp" / "bin" / "Scripts.dll"; }
-void NativeScripts::prepareProject(const fs::path&) {}
-bool NativeScripts::buildScripts(const fs::path&, const std::function<void(const std::string&)>&, std::string* error,
-                                 const std::string&, fs::path*, bool)
+
+fs::path NativeScripts::debugDllPath(const fs::path& projectDir)
 {
-    if (error)
-        *error = "Los scripts de C++ del editor solo estan disponibles en Windows.";
-    return false;
+    return workDir(projectDir, "cpp-debug") / "bin" / "Scripts.dll";
 }
-bool NativeScripts::load(const fs::path&, std::string* error)
+
+fs::path NativeScripts::scriptsDllPath(const fs::path& projectDir)
 {
-    if (error)
-        *error = "Los scripts de C++ del editor solo estan disponibles en Windows.";
-    return false;
+    return workDir(projectDir, "cpp") / "bin" / "Scripts.dll";
 }
-void NativeScripts::unload() {}
-std::vector<std::string> NativeScripts::scriptNames() const { return {}; }
-bool NativeScripts::loaded() const { return false; }
+
+void NativeScripts::prepareProject(const fs::path& projectDir)
+{
+    fs::path sdk;
+    if (!ensureSdk(&sdk, nullptr))
+        return;
+    std::error_code ec;
+    const std::string include = (sdk / "include").generic_string();
+    const std::string scripts = (projectDir / "assets" / "scripts").generic_string();
+    {
+        std::ofstream clangd(projectDir / ".clangd", std::ios::binary | std::ios::trunc);
+        clangd << "CompileFlags:\n  Add: [-std=c++20, -DZIO_SHARED_LIB, \"-I" << include << "\", \"-I" << scripts << "\"]\n";
+    }
+    fs::create_directories(projectDir / ".vscode", ec);
+    {
+        std::ofstream vscode(projectDir / ".vscode" / "c_cpp_properties.json", std::ios::binary | std::ios::trunc);
+        vscode << "{\n  \"version\": 4,\n  \"configurations\": [\n    {\n      \"name\": \"Zio\",\n      \"includePath\": [\""
+               << include << "\", \"" << scripts
+               << "\"],\n      \"defines\": [\"ZIO_SHARED_LIB\"],\n      \"cppStandard\": \"c++20\"\n    }\n  ]\n}\n";
+    }
+}
+
+bool NativeScripts::buildScripts(const fs::path& projectDir, const std::function<void(const std::string&)>& onLine,
+                                 std::string* error, const std::string& hostExecutable, fs::path* outputDll, bool debug)
+{
+    const auto fail = [&](const std::string& message) {
+        if (error)
+            *error = message;
+        return false;
+    };
+    const std::vector<fs::path> sources = sourceFiles(projectDir);
+    if (sources.empty())
+        return fail("El proyecto no tiene scripts de C++ en assets/scripts.");
+    std::string problem;
+    if (!toolchainAvailable(&problem))
+        return fail(problem);
+    fs::path sdk;
+    if (!ensureSdk(&sdk, &problem))
+        return fail(problem);
+
+    const bool forHost  = !hostExecutable.empty();
+    const fs::path work = workDir(projectDir, debug ? "cpp-debug" : forHost ? "cpp-export" : "cpp");
+    const fs::path dll  = work / "bin" / "Scripts.dll";
+    std::error_code ec;
+    fs::create_directories(work / "bin", ec);
+    fs::remove(dll, ec);
+
+    std::vector<std::string> command = {findCompiler().string(), "-std=c++20", "-shared", "-fPIC", "-Wall",
+                                        "-fno-diagnostics-color", "-DZIO_SHARED_LIB",
+                                        "-I" + (sdk / "include").string(),
+                                        "-I" + (projectDir / "assets" / "scripts").string()};
+    if (debug)
+        command.insert(command.end(), {"-O0", "-g"});
+    else if (forHost)
+        command.push_back("-O2");
+    else
+        command.insert(command.end(), {"-O1", "-g"});
+    for (const fs::path& source : sources)
+        command.push_back(source.string());
+    command.insert(command.end(), {"-o", dll.string()});
+
+    const int exitCode = zio::process::run(command, projectDir, onLine);
+    if (exitCode < 0)
+        return fail("No se pudo ejecutar el compilador de C++.");
+    if (exitCode != 0)
+        return fail("La compilacion de los scripts de C++ fallo.");
+    if (!fs::exists(dll, ec))
+        return fail("La compilacion termino pero no se genero Scripts.dll.");
+    if (outputDll)
+        *outputDll = dll;
+    return true;
+}
+
+bool NativeScripts::load(const fs::path& scriptsDll, std::string* error)
+{
+    const auto fail = [&](const std::string& message) {
+        if (error)
+            *error = message;
+        return false;
+    };
+    std::error_code ec;
+    if (!fs::exists(scriptsDll, ec))
+        return fail("No existe " + scriptsDll.string());
+
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    Impl::release(impl_->current, impl_->retired);
+    impl_->sweepRetired();
+
+    const fs::path loadedDir = scriptsDll.parent_path().parent_path() / "loaded";
+    fs::create_directories(loadedDir, ec);
+    const fs::path copy = fs::absolute(loadedDir / ("Scripts_" + std::to_string(++impl_->generation) + ".dll"), ec);
+    fs::remove(copy, ec);
+    fs::copy_file(scriptsDll, copy, fs::copy_options::overwrite_existing, ec);
+    if (ec)
+        return fail("No se pudo copiar Scripts.dll: " + ec.message());
+
+    Registry& registry = Registry::instance();
+    registry.beginRecording();
+    void* module                      = dlopen(copy.c_str(), RTLD_NOW | RTLD_LOCAL);
+    std::vector<std::string> recorded = registry.endRecording();
+    if (!module)
+    {
+        const char* reason = dlerror();
+        fs::remove(copy, ec);
+        return fail(std::string("No se pudo cargar Scripts.dll: ") + (reason ? reason : "motivo desconocido"));
+    }
+
+    impl_->current.handle = module;
+    impl_->current.file   = copy;
+    for (std::string& name : recorded)
+        if (std::find(impl_->current.names.begin(), impl_->current.names.end(), name) == impl_->current.names.end())
+            impl_->current.names.push_back(std::move(name));
+    registry.notifyChanged();
+    return true;
+}
+
+void NativeScripts::unload()
+{
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    Impl::release(impl_->current, impl_->retired);
+    impl_->sweepRetired();
+    Registry::instance().notifyChanged();
+}
+
+std::vector<std::string> NativeScripts::scriptNames() const
+{
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    return impl_->current.names;
+}
+
+bool NativeScripts::loaded() const
+{
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    return impl_->current.handle != nullptr;
+}
 
 }
 
