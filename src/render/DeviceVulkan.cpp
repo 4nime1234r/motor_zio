@@ -1638,10 +1638,8 @@ void Device::destroyBuffer(BufferHandle handle)
         impl_->cached_vertex_buffer = VK_NULL_HANDLE;
         impl_->cached_vertex_offset = 0;
     }
-    if (slot.buffer)
-        vkDestroyBuffer(impl_->device, slot.buffer, nullptr);
-    if (slot.memory)
-        vkFreeMemory(impl_->device, slot.memory, nullptr);
+    if (slot.buffer || slot.memory)
+        impl_->pendingFrees.emplace_back(slot.buffer, slot.memory);
     slot = Impl::BufferSlot{};
 }
 
