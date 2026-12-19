@@ -12,6 +12,7 @@
 
 #include "core/EditorContext.h"
 #include "core/GameExport.h"
+#include "ui/Accessibility.h"
 #include "ui/CodePanel.h"
 #include "ui/Panels.h"
 #include "ui/ToolButton.h"
@@ -91,6 +92,8 @@ private:
     void showUnsavedCode();
     void openScript(const std::filesystem::path& path, std::size_t line, std::size_t column);
     bool codeInFront() const;
+    void setAccessibility(const AccessibilityOptions& options);
+    void narrate();
     void showUnsaved();
     void showUpdate();
     void showInfo(const std::string& title, const std::string& message);
@@ -158,6 +161,9 @@ private:
     bool unsavedOpen_       = false;
     bool restartAfterClose_ = false;
     bool closeAsked_        = false;
+    AccessibilityOptions accessibility_;
+    std::filesystem::path accessibilityFile_;
+    std::string spoken_;
     std::vector<zio::ui::Diagnostic> diagnostics_;
 
     std::chrono::steady_clock::time_point lastTick_;

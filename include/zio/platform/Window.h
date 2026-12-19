@@ -62,11 +62,16 @@ public:
 
     float dpiScale() const;
     static float systemDpiScale();
+    void setUiZoom(float zoom);
+    float uiZoom() const;
+    void setImeRect(float x, float y, float height);
 
     std::uint32_t width() const;
     std::uint32_t height() const;
 
 private:
+    float nativeDpiScale() const;
+
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

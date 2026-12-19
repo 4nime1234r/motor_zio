@@ -1,3 +1,4 @@
+#include "zio/ui/Translate.h"
 #include "zio/ui/Dock.h"
 
 #include <algorithm>
@@ -39,7 +40,7 @@ bool parseSide(const std::string& text, DockSide& out)
 
 }
 
-PanelFrame::PanelFrame(std::string title) : title_(std::move(title)) {}
+PanelFrame::PanelFrame(std::string title) : title_(tr(std::move(title))) {}
 
 float PanelFrame::headerHeight() const
 {
@@ -271,7 +272,7 @@ void DockSpace::rebuild()
         auto tabs = std::make_unique<TabContainer>();
         tabs->setExpand(true, true);
         for (Entry* e : bottom)
-            tabs->addPage(std::move(e->owned), e->title);
+            tabs->addPage(std::move(e->owned), tr(e->title));
         auto split = std::make_unique<SplitContainer>(true);
         split->setExpand(true, true);
         split->setRatio(1.f - bottomFraction_);

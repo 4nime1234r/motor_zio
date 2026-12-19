@@ -105,6 +105,8 @@ public:
     virtual void onMouseLeave() {}
     virtual void onFocusChanged(bool focused) { (void)focused; }
     virtual void onPopupClosed() {}
+    virtual bool caretRect(Rect& out) const { (void)out; return false; }
+    virtual std::string accessibleText() const { return {}; }
     virtual Cursor cursorAt(Vec2 position) const { (void)position; return Cursor::Arrow; }
 
     void layoutTree();

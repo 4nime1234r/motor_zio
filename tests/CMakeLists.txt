@@ -16,6 +16,7 @@ set(ZIO_TESTS
     Graphics2DTest
     TrustListTest
     SyntaxTest
+    InterfaceTest
     PatchTest
     NetworkTest
 )

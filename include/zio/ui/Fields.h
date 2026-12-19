@@ -104,6 +104,8 @@ public:
     const std::vector<LineMarker>& markers() const { return markers_; }
     void goTo(std::size_t line, std::size_t column = 1);
     std::size_t caretColumn() const;
+    bool caretRect(Rect& out) const override;
+    std::string accessibleText() const override;
     bool canUndo() const { return !undo_.empty(); }
     bool canRedo() const { return !redo_.empty(); }
     void undo();

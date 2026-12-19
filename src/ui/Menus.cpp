@@ -1,3 +1,4 @@
+#include "zio/ui/Translate.h"
 #include "zio/ui/Menus.h"
 
 #include <algorithm>
@@ -293,11 +294,13 @@ MenuBar::~MenuBar()
 
 void MenuBar::addMenu(std::string title, std::function<std::vector<MenuItem>()> builder)
 {
+    title = tr(std::move(title));
     entries_.push_back({std::move(title), std::move(builder)});
 }
 
 void MenuBar::addMenu(std::string title, std::vector<MenuItem> items)
 {
+    title = tr(std::move(title));
     entries_.push_back({std::move(title), [items]() { return items; }});
 }
 
@@ -406,6 +409,8 @@ OptionButton::~OptionButton()
 
 void OptionButton::setItems(std::vector<std::string> items)
 {
+    for (std::string& item : items)
+        item = tr(std::move(item));
     items_ = std::move(items);
     if (selected_ >= static_cast<int>(items_.size()))
         selected_ = items_.empty() ? -1 : 0;

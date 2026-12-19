@@ -1,3 +1,4 @@
+#include "zio/ui/Translate.h"
 #include "zio/ui/Controls.h"
 
 #include <algorithm>
@@ -20,7 +21,7 @@ Color dimmed(Color color)
 
 }
 
-Label::Label(std::string text) : text_(std::move(text))
+Label::Label(std::string text) : text_(tr(std::move(text)))
 {
     setMouseTransparent(true);
 }
@@ -54,7 +55,7 @@ void Label::draw(Painter& painter)
     painter.text(f, {std::floor(x), std::floor(y)}, text_, color);
 }
 
-Button::Button(std::string text) : text_(std::move(text))
+Button::Button(std::string text) : text_(tr(std::move(text)))
 {
     setFocusable(true);
 }
@@ -142,7 +143,7 @@ Cursor Button::cursorAt(Vec2) const
     return Cursor::Hand;
 }
 
-CheckBox::CheckBox(std::string text) : text_(std::move(text))
+CheckBox::CheckBox(std::string text) : text_(tr(std::move(text)))
 {
     setFocusable(true);
 }
@@ -253,6 +254,13 @@ void LineEdit::selectAll()
 {
     anchor_ = 0;
     caret_  = text_.size();
+}
+
+bool LineEdit::caretRect(Rect& out) const
+{
+    const Rect area = textArea();
+    out             = {area.x - scrollX_ + widthOf(caret_), area.y, 1.f, area.h};
+    return true;
 }
 
 Vec2 LineEdit::contentMinSize() const
@@ -405,7 +413,7 @@ void LineEdit::draw(Painter& painter)
     if (text_.empty())
     {
         if (!placeholder_.empty())
-            painter.text(f, {std::floor(area.x), textY}, placeholder_, t.textDim);
+            painter.text(f, {std::floor(area.x), textY}, tr(placeholder_), t.textDim);
     }
     else
     {

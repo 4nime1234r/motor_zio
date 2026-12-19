@@ -16,6 +16,8 @@
 #include "core/GameExport.h"
 #include "core/ProjectTemplates.h"
 #include "core/RecentProject.h"
+#include "zio/platform/Speech.h"
+#include "zio/ui/Translate.h"
 #include "ui/EditorIcons.h"
 #include "zio/jobs/JobSystem.h"
 #include "zio/scripting/DotNet.h"
@@ -108,6 +110,13 @@ bool EditorApp::onInit()
     }
     layoutFile_ = layoutSettingsPath();
 
+    accessibilityFile_ = recentFile_.empty() ? fs::path() : recentFile_.parent_path() / "accesibilidad.txt";
+    accessibility_     = readAccessibility(accessibilityFile_);
+    zio::ui::setTranslations(translationsFor(accessibility_.language));
+    zio::platform::Window::instance().setUiZoom(static_cast<float>(accessibility_.textPercent) / 100.f);
+    applyFonts(zio::platform::Window::instance().dpiScale());
+    applyContrast(ui_->theme(), accessibility_.highContrast);
+
     buildUi();
 
     if (!layoutFile_.empty())
@@ -182,6 +191,32 @@ void EditorApp::saveLayout()
     std::ofstream out(layoutFile_, std::ios::binary | std::ios::trunc);
     if (out)
         out << dock_->saveLayout();
+}
+
+void EditorApp::setAccessibility(const AccessibilityOptions& options)
+{
+    const bool languageChanged = options.language != accessibility_.language;
+    accessibility_             = options;
+    writeAccessibility(accessibilityFile_, accessibility_);
+    zio::platform::Window::instance().setUiZoom(static_cast<float>(accessibility_.textPercent) / 100.f);
+    applyContrast(ui_->theme(), accessibility_.highContrast);
+    if (languageChanged)
+        showInfo(options.language == "en" ? "Language" : "Idioma",
+                 options.language == "en" ? "Restart the editor to apply the new language."
+                                          : "Reinicia el editor para aplicar el idioma.");
+}
+
+void EditorApp::narrate()
+{
+    if (!accessibility_.narrator)
+        return;
+    const zio::ui::Widget* focused = ui_->focused();
+    std::string text               = focused ? focused->accessibleText() : std::string();
+    if (text == spoken_)
+        return;
+    spoken_ = text;
+    if (!text.empty())
+        zio::platform::speak(text);
 }
 
 bool EditorApp::codeInFront() const
@@ -836,7 +871,29 @@ std::vector<MenuItem> EditorApp::viewItems()
     panels.push_back(MenuItem::submenuItem("Inspector", sideItems("inspector")));
     panels.push_back(MenuItem::submenuItem("Salida", sideItems("salida")));
     panels.push_back(MenuItem::submenuItem("Rendimiento", sideItems("rendimiento")));
-    return {MenuItem::submenuItem("Posición de los paneles", std::move(panels)), MenuItem::line(),
+    const auto change = [this](auto apply) {
+        return [this, apply]() {
+            AccessibilityOptions options = accessibility_;
+            apply(options);
+            setAccessibility(options);
+        };
+    };
+    std::vector<MenuItem> languages;
+    for (const auto& [code, name] : {std::pair<const char*, const char*>{"es", "Español"}, {"en", "English"}})
+        languages.push_back(MenuItem::check(name, accessibility_.language == code,
+                                            change([code = std::string(code)](AccessibilityOptions& o) { o.language = code; })));
+    std::vector<MenuItem> sizes;
+    for (const int percent : {100, 125, 150, 175})
+        sizes.push_back(MenuItem::check(std::to_string(percent) + " %", accessibility_.textPercent == percent,
+                                        change([percent](AccessibilityOptions& o) { o.textPercent = percent; })));
+    std::vector<MenuItem> access;
+    access.push_back(MenuItem::check("Alto contraste", accessibility_.highContrast,
+                                     change([](AccessibilityOptions& o) { o.highContrast = !o.highContrast; })));
+    access.push_back(MenuItem::check("Narrador", accessibility_.narrator,
+                                     change([](AccessibilityOptions& o) { o.narrator = !o.narrator; })));
+    access.push_back(MenuItem::submenuItem("Tamaño del texto", std::move(sizes)));
+    return {MenuItem::submenuItem("Idioma", std::move(languages)), MenuItem::submenuItem("Accesibilidad", std::move(access)),
+            MenuItem::line(), MenuItem::submenuItem("Posición de los paneles", std::move(panels)), MenuItem::line(),
             MenuItem::item("Restablecer disposición", [this]() {
                 dock_->movePanel("jerarquia", zio::ui::DockSide::Left);
                 dock_->movePanel("archivos", zio::ui::DockSide::Left);
@@ -1193,6 +1250,7 @@ void EditorApp::onBeforeTick(float dt)
     files_.refresh(realDt_);
     performance_.refresh(realDt_);
     code_.refresh(realDt_);
+    narrate();
     output_.refresh();
     flushBuildLines();
     pollScripts(realDt_);

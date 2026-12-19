@@ -99,6 +99,9 @@ add_library(engine STATIC
     src/ui/IconGrid.cpp
     src/ui/Syntax.cpp
     src/ui/Text.cpp
+    src/ui/Bidi.cpp
+    src/ui/Translate.cpp
+    src/platform/Speech.cpp
     src/ui/Tree.cpp
     src/ui/Viewport.cpp
 )
@@ -155,7 +158,7 @@ endif()
 
 
 if(WIN32)
-    target_link_libraries(engine PUBLIC ws2_32)
+    target_link_libraries(engine PUBLIC ws2_32 imm32 ole32 sapi)
 endif()
 
 find_package(Threads REQUIRED)

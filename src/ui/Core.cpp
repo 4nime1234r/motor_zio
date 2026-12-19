@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "zio/ui/Bidi.h"
 #include "zio/ui/Containers.h"
 #include "zio/ui/Context.h"
 #include "zio/ui/Menus.h"
@@ -39,6 +40,12 @@ const Theme& fallbackTheme()
 
 float Font::textWidth(std::string_view utf8)
 {
+    std::string reordered;
+    if (text::hasRightToLeft(utf8))
+    {
+        reordered = text::visualOrder(utf8);
+        utf8      = reordered;
+    }
     float width       = 0.f;
     std::size_t index = 0;
     while (index < utf8.size())

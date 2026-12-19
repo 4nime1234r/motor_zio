@@ -10,6 +10,7 @@
 #define _UNICODE
 #endif
 #include <windows.h>
+#include <imm.h>
 #include <windowsx.h>
 
 #include <algorithm>
@@ -23,6 +24,21 @@
 
 namespace zio::platform
 {
+
+namespace
+{
+
+float& zoomValue()
+{
+    static float zoom = 1.f;
+    return zoom;
+}
+
+}
+
+void Window::setUiZoom(float zoom) { zoomValue() = zoom < 0.75f ? 0.75f : zoom > 2.f ? 2.f : zoom; }
+
+float Window::uiZoom() const { return zoomValue(); }
 
 namespace
 {
@@ -635,7 +651,30 @@ float forcedUiScale()
 
 }
 
+void Window::setImeRect(float x, float y, float height)
+{
+    if (!impl_->hwnd)
+        return;
+    const HIMC context = ImmGetContext(impl_->hwnd);
+    if (!context)
+        return;
+    COMPOSITIONFORM composition{};
+    composition.dwStyle      = CFS_POINT;
+    composition.ptCurrentPos = {static_cast<LONG>(x), static_cast<LONG>(y)};
+    ImmSetCompositionWindow(context, &composition);
+    CANDIDATEFORM candidate{};
+    candidate.dwStyle      = CFS_CANDIDATEPOS;
+    candidate.ptCurrentPos = {static_cast<LONG>(x), static_cast<LONG>(y + height)};
+    ImmSetCandidateWindow(context, &candidate);
+    ImmReleaseContext(impl_->hwnd, context);
+}
+
 float Window::dpiScale() const
+{
+    return nativeDpiScale() * uiZoom();
+}
+
+float Window::nativeDpiScale() const
 {
     if (const float forced = forcedUiScale(); forced > 0.f)
         return forced;
@@ -1151,7 +1190,14 @@ float forcedUiScale()
 
 }
 
+void Window::setImeRect(float, float, float) {}
+
 float Window::dpiScale() const
+{
+    return nativeDpiScale() * uiZoom();
+}
+
+float Window::nativeDpiScale() const
 {
     if (const float forced = forcedUiScale(); forced > 0.f)
         return forced;

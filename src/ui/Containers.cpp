@@ -1,3 +1,4 @@
+#include "zio/ui/Translate.h"
 #include "zio/ui/Containers.h"
 
 #include <algorithm>
@@ -405,6 +406,7 @@ Cursor SplitContainer::cursorAt(Vec2 position) const
 
 Widget* TabContainer::addPage(std::unique_ptr<Widget> page, std::string title)
 {
+    title = tr(std::move(title));
     titles_.push_back(std::move(title));
     Widget* pointer = addChild(std::move(page));
     pointer->setVisible(children().size() - 1 == current_);

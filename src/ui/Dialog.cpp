@@ -1,3 +1,4 @@
+#include "zio/ui/Translate.h"
 #include "zio/ui/Dialog.h"
 
 #include <algorithm>
@@ -8,7 +9,7 @@
 namespace zio::ui
 {
 
-Dialog::Dialog(std::string title) : title_(std::move(title)) {}
+Dialog::Dialog(std::string title) : title_(tr(std::move(title))) {}
 
 float Dialog::titleHeight() const
 {

@@ -1,3 +1,4 @@
+#include "zio/ui/Bidi.h"
 #include "zio/ui/BatchPainter.h"
 
 #include <algorithm>
@@ -226,6 +227,13 @@ void BatchPainter::text(Font& font, Vec2 topLeft, std::string_view utf8, Color c
     const float k         = impl_->scale;
     float penX            = std::floor(topLeft.x * k + 0.5f) / k;
     const float baselineY = std::floor((topLeft.y + atlas->ascent()) * k + 0.5f) / k;
+
+    std::string reordered;
+    if (text::hasRightToLeft(utf8))
+    {
+        reordered = text::visualOrder(utf8);
+        utf8      = reordered;
+    }
 
     std::size_t index = 0;
     while (index < utf8.size())

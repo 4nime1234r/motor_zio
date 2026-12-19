@@ -851,4 +851,18 @@ bool TextEdit::onKeyDown(const KeyEvent& event)
     return false;
 }
 
+bool TextEdit::caretRect(Rect& out) const
+{
+    const Rect area = textArea();
+    out             = {area.x - scrollX_ + xOf(caret_), area.y + static_cast<float>(lineOf(caret_)) * lineHeight() - scrollY_, 1.f,
+                       lineHeight()};
+    return true;
+}
+
+std::string TextEdit::accessibleText() const
+{
+    const std::size_t line = lineOf(caret_);
+    return "Línea " + std::to_string(line + 1) + ". " + text_.substr(lineStarts_[line], lineEnd(line) - lineStarts_[line]);
+}
+
 }

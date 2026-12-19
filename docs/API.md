@@ -95,6 +95,12 @@ std::optional<std::string> saveFileDialog(const FileDialogOptions& options);
 std::optional<std::string> pickFolderDialog(const FileDialogOptions& options);
 ```
 
+### `zio/platform/Speech.h`
+
+```cpp
+bool speak(std::string_view utf8);
+```
+
 ### `zio/platform/Window.h`
 
 ```cpp
@@ -137,6 +143,9 @@ class Window
     void* nativeHandle() const;
     float dpiScale() const;
     static float systemDpiScale();
+    void setUiZoom(float zoom);
+    float uiZoom() const;
+    void setImeRect(float x, float y, float height);
     std::uint32_t width() const;
     std::uint32_t height() const;
 };
@@ -2298,6 +2307,13 @@ class BatchPainter final : public Painter
 };
 ```
 
+### `zio/ui/Bidi.h`
+
+```cpp
+bool hasRightToLeft(std::string_view utf8);
+std::string visualOrder(std::string_view utf8);
+```
+
 ### `zio/ui/ColorPicker.h`
 
 ```cpp
@@ -2490,6 +2506,7 @@ class Context
 ```cpp
 class Label : public Widget
 {
+    std::string accessibleText() const override { return text_; }
     explicit Label(std::string text = {});
     void setText(std::string text) { text_ = std::move(text); }
     const std::string& text() const { return text_; }
@@ -2501,6 +2518,7 @@ class Label : public Widget
 };
 class Button : public Widget
 {
+    std::string accessibleText() const override { return text_; }
     explicit Button(std::string text = {});
     void setText(std::string text) { text_ = std::move(text); }
     const std::string& text() const { return text_; }
@@ -2522,6 +2540,7 @@ class Button : public Widget
 };
 class CheckBox : public Widget
 {
+    std::string accessibleText() const override { return text_ + (checked_ ? ", activada" : ", sin marcar"); }
     explicit CheckBox(std::string text = {});
     void setText(std::string text) { text_ = std::move(text); }
     bool checked() const { return checked_; }
@@ -2536,6 +2555,8 @@ class CheckBox : public Widget
 };
 class LineEdit : public Widget
 {
+    bool caretRect(Rect& out) const override;
+    std::string accessibleText() const override { return password_ ? placeholder_ : placeholder_ + " " + text_; }
     LineEdit();
     void setText(std::string text);
     const std::string& text() const { return text_; }
@@ -2716,6 +2737,8 @@ class TextEdit final : public Widget
     const std::vector<LineMarker>& markers() const { return markers_; }
     void goTo(std::size_t line, std::size_t column = 1);
     std::size_t caretColumn() const;
+    bool caretRect(Rect& out) const override;
+    std::string accessibleText() const override;
     bool canUndo() const { return !undo_.empty(); }
     bool canRedo() const { return !redo_.empty(); }
     void undo();
@@ -2835,7 +2858,7 @@ struct MenuItem
     static MenuItem item(std::string text, std::function<void()> action = {}, std::string shortcut = {})
     {
         MenuItem m;
-        m.text     = std::move(text);
+        m.text     = tr(std::move(text));
         m.action   = std::move(action);
         m.shortcut = std::move(shortcut);
         return m;
@@ -2849,7 +2872,7 @@ struct MenuItem
     static MenuItem check(std::string text, bool checked, std::function<void()> action = {})
     {
         MenuItem m;
-        m.text      = std::move(text);
+        m.text      = tr(std::move(text));
         m.checkable = true;
         m.checked   = checked;
         m.action    = std::move(action);
@@ -2858,7 +2881,7 @@ struct MenuItem
     static MenuItem submenuItem(std::string text, std::vector<MenuItem> items)
     {
         MenuItem m;
-        m.text    = std::move(text);
+        m.text    = tr(std::move(text));
         m.submenu = std::move(items);
         return m;
     }
@@ -3025,6 +3048,13 @@ struct Theme
     float borderThickness = 1.f;
 };
 Theme makeZionTheme(std::shared_ptr<Font> font);
+```
+
+### `zio/ui/Translate.h`
+
+```cpp
+void setTranslations(std::map<std::string, std::string> table);
+std::string tr(std::string text);
 ```
 
 ### `zio/ui/Tree.h`
@@ -3264,6 +3294,8 @@ class Widget
     virtual void onMouseLeave() {}
     virtual void onFocusChanged(bool focused) { (void)focused; }
     virtual void onPopupClosed() {}
+    virtual bool caretRect(Rect& out) const { (void)out; return false; }
+    virtual std::string accessibleText() const { return {}; }
     virtual Cursor cursorAt(Vec2 position) const { (void)position; return Cursor::Arrow; }
     void layoutTree();
     void updateTree(float dt);

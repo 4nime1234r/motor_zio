@@ -5,6 +5,7 @@
 #include <utility>
 #include <vector>
 
+#include "zio/ui/Translate.h"
 #include "zio/core/Platform.h"
 #include "zio/ui/Widget.h"
 
@@ -25,7 +26,7 @@ struct MenuItem
     static MenuItem item(std::string text, std::function<void()> action = {}, std::string shortcut = {})
     {
         MenuItem m;
-        m.text     = std::move(text);
+        m.text     = tr(std::move(text));
         m.action   = std::move(action);
         m.shortcut = std::move(shortcut);
         return m;
@@ -41,7 +42,7 @@ struct MenuItem
     static MenuItem check(std::string text, bool checked, std::function<void()> action = {})
     {
         MenuItem m;
-        m.text      = std::move(text);
+        m.text      = tr(std::move(text));
         m.checkable = true;
         m.checked   = checked;
         m.action    = std::move(action);
@@ -51,7 +52,7 @@ struct MenuItem
     static MenuItem submenuItem(std::string text, std::vector<MenuItem> items)
     {
         MenuItem m;
-        m.text    = std::move(text);
+        m.text    = tr(std::move(text));
         m.submenu = std::move(items);
         return m;
     }

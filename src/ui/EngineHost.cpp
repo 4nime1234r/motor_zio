@@ -184,6 +184,12 @@ void EngineHost::frame(float dt)
     impl_->context.setSize({static_cast<float>(window.width()) / impl_->scale, static_cast<float>(window.height()) / impl_->scale});
     impl_->context.update(dt);
     window.setCursor(toShape(impl_->context.cursor()));
+    if (const Widget* focused = impl_->context.focused())
+    {
+        Rect caret;
+        if (focused->caretRect(caret))
+            window.setImeRect(caret.x * impl_->scale, caret.y * impl_->scale, caret.h * impl_->scale);
+    }
 }
 
 void EngineHost::draw()

@@ -14,6 +14,7 @@ namespace zio::ui
 class ZIO_API Label : public Widget
 {
 public:
+    std::string accessibleText() const override { return text_; }
     explicit Label(std::string text = {});
 
     void setText(std::string text) { text_ = std::move(text); }
@@ -37,6 +38,7 @@ private:
 class ZIO_API Button : public Widget
 {
 public:
+    std::string accessibleText() const override { return text_; }
     explicit Button(std::string text = {});
 
     void setText(std::string text) { text_ = std::move(text); }
@@ -73,6 +75,7 @@ private:
 class ZIO_API CheckBox : public Widget
 {
 public:
+    std::string accessibleText() const override { return text_ + (checked_ ? ", activada" : ", sin marcar"); }
     explicit CheckBox(std::string text = {});
 
     void setText(std::string text) { text_ = std::move(text); }
@@ -99,6 +102,8 @@ private:
 class ZIO_API LineEdit : public Widget
 {
 public:
+    bool caretRect(Rect& out) const override;
+    std::string accessibleText() const override { return password_ ? placeholder_ : placeholder_ + " " + text_; }
     LineEdit();
 
     void setText(std::string text);
