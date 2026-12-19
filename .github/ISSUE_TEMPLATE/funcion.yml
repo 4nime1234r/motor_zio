@@ -1,0 +1,27 @@
+name: Proponer una función
+description: Una idea para mejorar Zio
+labels: [enhancement]
+body:
+  - type: textarea
+    id: que
+    attributes:
+      label: Qué te gustaría que hiciera
+    validations:
+      required: true
+  - type: textarea
+    id: para
+    attributes:
+      label: Para qué lo necesitas
+      description: Qué problema te resuelve o qué juego quieres hacer con ello.
+    validations:
+      required: true
+  - type: textarea
+    id: alternativas
+    attributes:
+      label: Alternativas que has probado
+  - type: checkboxes
+    id: ayuda
+    attributes:
+      label: Colaborar
+      options:
+        - label: Me gustaría programarlo yo (leí CONTRIBUTING.md)

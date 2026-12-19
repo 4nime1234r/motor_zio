@@ -1,0 +1,17 @@
+name: Mejorar la documentación
+description: Algo falta, está mal explicado o desactualizado
+labels: [documentation]
+body:
+  - type: input
+    id: donde
+    attributes:
+      label: Dónde está
+      description: El archivo o la sección del README.
+    validations:
+      required: true
+  - type: textarea
+    id: que
+    attributes:
+      label: Qué hay que cambiar o añadir
+    validations:
+      required: true

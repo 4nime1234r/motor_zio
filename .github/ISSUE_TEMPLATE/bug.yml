@@ -1,0 +1,60 @@
+name: Informar de un error
+description: Algo no funciona como debería
+labels: [bug]
+body:
+  - type: textarea
+    id: que
+    attributes:
+      label: Qué pasa
+      description: Cuenta qué esperabas y qué ocurre en realidad.
+    validations:
+      required: true
+  - type: textarea
+    id: pasos
+    attributes:
+      label: Cómo repetirlo
+      description: Los pasos, uno por línea. Si puedes, adjunta una captura o un proyecto pequeño que lo provoque.
+      placeholder: |
+        1. Abro el editor
+        2. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: sistema
+    attributes:
+      label: Sistema
+      options:
+        - Windows
+        - Linux
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versión de Zio
+      description: La ves abajo a la derecha del editor.
+      placeholder: "0.6.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: parte
+    attributes:
+      label: Dónde ocurre
+      options:
+        - Editor
+        - Motor 2D
+        - Motor 3D
+        - Física
+        - Audio
+        - Scripts de C++
+        - Scripts de C#
+        - Scripts de Lua
+        - Depurador
+        - Exportar o jugar un juego
+        - Otro
+  - type: textarea
+    id: salida
+    attributes:
+      label: Mensajes de error
+      description: Lo que sale en las pestañas Salida o Errores del editor.
+      render: text
