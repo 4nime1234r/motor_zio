@@ -63,6 +63,8 @@ Zio tiene dos lenguajes de scripts, C++ y C#.
 
 El reproductor pide la contraseña, comprueba la firma y muestra el nombre y el autor del juego. Puedes marcar un autor como de confianza y avisa si ese nombre llega firmado con otra clave. En Linux se usa `zio_player juego.zgame`. El formato y lo que protege y no protege el cifrado están explicados en [docs/PAQUETES.md](docs/PAQUETES.md).
 
+Al exportar puedes dividir el paquete en partes de un tamaño fijo, o sacar solo los cambios desde la última exportación completa: se genera un `.zpatch` que va junto al juego.
+
 ## Editor
 
 El editor vive en `tools/zio_editor` y está hecho con `zio::ui`.

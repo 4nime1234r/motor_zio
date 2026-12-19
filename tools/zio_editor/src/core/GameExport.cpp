@@ -7,6 +7,7 @@
 #include <fstream>
 #include <sstream>
 
+#include "zio/pack/Patch.h"
 #include "zio/scripting/Language.h"
 #include "zio/scripting/NativeScripts.h"
 
@@ -309,6 +310,17 @@ fs::path editorExecutablePath()
     return length == 0 || length >= MAX_PATH ? fs::path() : fs::path(buffer);
 }
 
+namespace
+{
+
+std::string readHeaderId(const fs::path& package)
+{
+    zio::pack::PackageHeader header;
+    return zio::pack::readHeader(package, header, nullptr) ? header.info.id : std::string();
+}
+
+}
+
 bool exportGame(const ExportRequest& request, const std::function<void(const std::string&)>& log, ExportResult& result,
                 std::string* error)
 {
@@ -450,9 +462,67 @@ bool exportGame(const ExportRequest& request, const std::function<void(const std
         result.signedPackage = true;
     }
 
-    log("Cifrando y empaquetando " + std::to_string(files.size()) + " archivos...");
-    result.package = request.outputDir / (exe + ".zgame");
-    if (!writePackage(files, result.package, info, options, error))
+    const fs::path full     = request.outputDir / (exe + ".zgame");
+    const fs::path patch    = request.outputDir / (exe + ".zpatch");
+    const fs::path manifest = request.projectRoot / ".zio" / "export" / (exe + ".manifest");
+    if (request.onlyChanges)
+    {
+        Manifest base;
+        std::string id;
+        PackageHeader previous;
+        if (!readManifest(manifest, base, id) || !readHeader(full, previous, nullptr) || previous.info.id != id ||
+            previous.info.id != info.id || previous.protection != request.protection || previous.signedPackage != request.sign)
+        {
+            fail(error, "Para exportar solo los cambios, deja en la carpeta de salida la última exportación completa y usa la misma protección y firma.");
+            return false;
+        }
+        OpenCredentials credentials;
+        credentials.password = request.password;
+        if (request.protection == Protection::KeyFile)
+        {
+            std::ifstream in(request.outputDir / (exe + ".zkey"), std::ios::binary);
+            std::stringstream text;
+            text << in.rdbuf();
+            const std::optional<Key32> saved = keyFromText(text.str());
+            if (!saved)
+            {
+                fail(error, "Falta el archivo .zkey de la exportación completa.");
+                return false;
+            }
+            options.key     = *saved;
+            credentials.key = saved;
+        }
+        if (!checkCredentials(full, credentials, error))
+            return false;
+
+        PatchSet set = diffFiles(files, base);
+        const fs::path list = manifest.parent_path() / (exe + ".removed");
+        {
+            std::ofstream out(list, std::ios::binary | std::ios::trunc);
+            for (const std::string& path : set.removed)
+                out << path << '\n';
+        }
+        set.changed.push_back({list, kPatchList});
+        log("Empaquetando " + std::to_string(set.changed.size() - 1) + " archivos cambiados...");
+        removePackage(patch);
+        result.package = patch;
+        const bool written = writePackage(set.changed, patch, info, options, error);
+        fs::remove(list, ec);
+        if (!written)
+            return false;
+    }
+    else
+    {
+        log("Cifrando y empaquetando " + std::to_string(files.size()) + " archivos...");
+        removePackage(full);
+        removePackage(patch);
+        result.package = full;
+        if (!writePackage(files, full, info, options, error))
+            return false;
+        if (!writeManifest(manifest, buildManifest(files), readHeaderId(full)))
+            log("Aviso: no se pudo guardar el registro para exportar solo los cambios.");
+    }
+    if (request.partBytes > 0 && !splitPackage(result.package, request.partBytes, error))
         return false;
 
     result.executable = request.outputDir / (exe + ".exe");
@@ -472,7 +542,7 @@ bool exportGame(const ExportRequest& request, const std::function<void(const std
             log("Aviso: " + resourceError);
     }
 
-    if (request.protection == Protection::KeyFile)
+    if (request.protection == Protection::KeyFile && !request.onlyChanges)
     {
         result.keyFile = request.outputDir / (exe + ".zkey");
         std::ofstream out(result.keyFile, std::ios::binary | std::ios::trunc);

@@ -21,6 +21,8 @@ struct ExportRequest
     std::string password;
     bool sign           = true;
     bool includeSources = false;
+    bool onlyChanges    = false;
+    std::uint64_t partBytes = 0;
 };
 
 struct ExportResult

@@ -68,6 +68,8 @@ add_library(engine STATIC
     src/pack/Package.cpp
     src/pack/Lz.cpp
     src/pack/TrustList.cpp
+    src/pack/PartStream.cpp
+    src/pack/Patch.cpp
     third_party/monocypher/monocypher.c
     src/scripting/Language.cpp
     src/scene3d/Skeleton.cpp

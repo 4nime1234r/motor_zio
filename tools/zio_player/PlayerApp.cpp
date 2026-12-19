@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+#include "zio/pack/Patch.h"
 #include "zio/pack/TrustList.h"
 #include "zio/scripting/DotNet.h"
 #include "zio/scripting/Language.h"
@@ -369,7 +370,12 @@ private:
         credentials.password = password;
         credentials.key      = args_.key;
         std::string error;
-        if (!zio::pack::extractPackage(args_.package, dir, credentials, nullptr, &error))
+        fs::path patch = args_.package;
+        patch.replace_extension(".zpatch");
+        bool opened = zio::pack::extractPackage(args_.package, dir, credentials, nullptr, &error);
+        if (opened && zio::pack::packageExists(patch))
+            opened = zio::pack::applyPatch(args_.package, patch, dir, credentials, &error);
+        if (!opened)
         {
             removeTree(dir);
             if (error_)
@@ -497,7 +503,7 @@ std::optional<LaunchArgs> detectLaunch(int argc, char** argv)
         return std::nullopt;
     const fs::path sibling = self.parent_path() / (self.stem().string() + ".zgame");
     std::error_code ec;
-    if (!fs::exists(sibling, ec))
+    if (!zio::pack::packageExists(sibling))
         return std::nullopt;
     args.package = sibling;
     return args;

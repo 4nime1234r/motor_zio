@@ -1,4 +1,7 @@
 #include "zio/pack/Package.h"
+#include "zio/pack/Patch.h"
+
+#include "pack/PartStream.h"
 
 #include <algorithm>
 #include <cctype>
@@ -716,7 +719,7 @@ bool writePackage(const std::vector<FileEntry>& files, const fs::path& output, c
 
 bool readHeader(const fs::path& package, PackageHeader& header, std::string* error)
 {
-    std::ifstream in(package, std::ios::binary);
+    PartStream in(package);
     if (!in)
     {
         fail(error, "No se puede abrir " + package.string());
@@ -809,9 +812,9 @@ bool checkSignature(std::istream& in, const RawHeader& raw, crypto_blake2b_ctx& 
 bool verifySignature(const fs::path& package, std::string* error)
 {
     std::error_code ec;
-    const std::uint64_t fileSize = fs::file_size(package, ec);
-    std::ifstream in(package, std::ios::binary);
-    if (ec || !in)
+    PartStream in(package);
+    const std::uint64_t fileSize = in.size();
+    if (!in)
     {
         fail(error, "No se puede abrir " + package.string());
         return false;
@@ -977,9 +980,9 @@ bool extractPackage(const fs::path& package, const fs::path& destination, const 
                     std::string* error)
 {
     std::error_code ec;
-    const std::uint64_t fileSize = fs::file_size(package, ec);
-    std::ifstream in(package, std::ios::binary);
-    if (ec || !in)
+    PartStream in(package);
+    const std::uint64_t fileSize = in.size();
+    if (!in)
     {
         fail(error, "No se puede abrir " + package.string());
         return false;
@@ -1059,6 +1062,46 @@ bool extractPackage(const fs::path& package, const fs::path& destination, const 
     if (!ok && createdDestination)
         fs::remove_all(destination, ec);
     return ok;
+}
+
+}
+
+namespace zio::pack
+{
+
+bool checkCredentials(const fs::path& package, const OpenCredentials& credentials, std::string* error)
+{
+    PartStream in(package);
+    if (!in)
+    {
+        fail(error, "No se puede abrir " + package.string());
+        return false;
+    }
+    RawHeader raw;
+    if (!parseHeader(in, raw, error))
+        return false;
+    Key32 key{};
+    if (!deriveKey(raw, credentials.password, credentials.key, key, error))
+        return false;
+    const std::array<std::uint8_t, 32> hash = headerHash(raw.bytes);
+    bool matched = false;
+    walkChunks(
+        in, raw, in.size(), raw.bytes.size(), nullptr,
+        [&](std::uint64_t index, bool last, std::uint32_t length, const std::uint8_t* mac, std::vector<std::uint8_t>& cipher) {
+            std::uint8_t nonce[24];
+            std::uint8_t aad[41];
+            chunkNonce(raw.noncePrefix, index, nonce);
+            chunkAad(hash, index, last, aad);
+            std::vector<std::uint8_t> plain(length);
+            matched = crypto_aead_unlock(plain.data(), mac, key.data(), nonce, aad, sizeof(aad), cipher.data(), length) == 0;
+            crypto_wipe(plain.data(), plain.size());
+            return false;
+        },
+        error);
+    crypto_wipe(key.data(), key.size());
+    if (!matched)
+        fail(error, "Contraseña o clave incorrecta.");
+    return matched;
 }
 
 }

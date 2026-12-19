@@ -15,6 +15,7 @@ set(ZIO_TESTS
     AudioTest
     Graphics2DTest
     TrustListTest
+    PatchTest
     NetworkTest
 )
 

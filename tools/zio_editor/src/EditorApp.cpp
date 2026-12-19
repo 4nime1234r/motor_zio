@@ -1300,6 +1300,9 @@ void EditorApp::showExport()
     auto* sign = content->add<CheckBox>(std::string("Firmar con mi clave de autor (demuestra que el juego es tuyo)"));
     sign->setChecked(true);
     auto* sources = content->add<CheckBox>(std::string("Incluir el código fuente de los scripts"));
+    auto* changes = content->add<CheckBox>(std::string("Solo los cambios desde la última exportación completa"));
+    content->add<Label>(std::string("Dividir en partes de este tamaño en MB (vacío para no dividir)"));
+    auto* split   = content->add<LineEdit>();
     auto* error   = content->add<Label>(std::string());
     error->setColor(ui_->theme().danger);
 
@@ -1319,7 +1322,7 @@ void EditorApp::showExport()
     dialog->setWidth(600.f);
 
     Dialog* raw  = dialog.get();
-    auto confirm = [this, raw, info, scene, title, output, fileName, protection, password, repeat, sign, sources, error]() {
+    auto confirm = [this, raw, info, scene, title, output, fileName, protection, password, repeat, sign, sources, changes, split, error]() {
         ExportRequest request;
         request.projectRoot    = context_.project().rootDir();
         request.projectName    = context_.project().name();
@@ -1329,6 +1332,18 @@ void EditorApp::showExport()
         request.executableName = fileName->text();
         request.sign           = sign->checked();
         request.includeSources = sources->checked();
+        request.onlyChanges    = changes->checked();
+        const std::string megabytes = split->text();
+        if (!megabytes.empty())
+        {
+            if (megabytes.size() > 7 || megabytes.find_first_not_of("0123456789") != std::string::npos ||
+                std::stoull(megabytes) == 0)
+            {
+                error->setText("El tamaño de las partes debe ser un número de MB.");
+                return;
+            }
+            request.partBytes = std::stoull(megabytes) * 1024 * 1024;
+        }
         switch (protection->selected())
         {
         case 0:
