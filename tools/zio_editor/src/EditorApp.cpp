@@ -1,4 +1,5 @@
 #include "EditorApp.h"
+#include "core/CodeEditors.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -485,9 +486,7 @@ void EditorApp::buildScripts(bool thenPlay, bool automatic, bool force)
                         std::error_code ec;
                         if (!diagnostic.error || !fs::is_regular_file(file, ec))
                             continue;
-                        openInCodeEditor(file);
-                        if (codeEditor_.empty())
-                            openScript(file, diagnostic.line, diagnostic.column ? diagnostic.column : 1);
+                        openAtLine(file, diagnostic.line, diagnostic.column ? diagnostic.column : 1);
                         break;
                     }
                 }
@@ -528,12 +527,6 @@ std::wstring widen(const std::string& text)
     return out;
 }
 
-bool onPath(const wchar_t* name)
-{
-    wchar_t buffer[MAX_PATH];
-    return SearchPathW(nullptr, name, nullptr, MAX_PATH, buffer, nullptr) != 0;
-}
-
 bool launch(const std::wstring& file, const std::wstring& arguments, bool hidden)
 {
     const HINSTANCE result = ShellExecuteW(nullptr, L"open", file.c_str(), arguments.empty() ? nullptr : arguments.c_str(),
@@ -545,30 +538,42 @@ bool launch(const std::wstring& file, const std::wstring& arguments, bool hidden
 
 void EditorApp::openInCodeEditor(const fs::path& path)
 {
-    std::error_code typeError;
-    if (codeEditor_.empty() && fs::is_regular_file(path, typeError) &&
+    openAtLine(path, 0, 1);
+}
+
+void EditorApp::openAtLine(const fs::path& path, std::size_t line, std::size_t column)
+{
+    std::error_code ec;
+    const bool isFolder = fs::is_directory(path, ec);
+    if (codeEditor_.empty() && !isFolder &&
         zio::ui::languageForExtension(path.extension().string()) != zio::ui::CodeLanguage::Plain)
     {
-        openScript(path, 0, 1);
+        openScript(path, line, column);
         return;
     }
     const fs::path root = context_.project().isOpen() ? context_.project().rootDir() : fs::path();
-    std::error_code ec;
-    const bool isFolder = fs::is_directory(path, ec);
-    std::wstring arguments;
-    if (!isFolder && !root.empty())
-        arguments = L"\"" + root.wstring() + L"\" ";
-    arguments += L"\"" + path.wstring() + L"\"";
-
+    std::string command = codeEditor_;
+    if (command.empty())
+    {
+        const std::vector<CodeEditor> installed = installedCodeEditors();
+        if (!installed.empty())
+            command = installed.front().command;
+    }
     bool opened = false;
-    if (!codeEditor_.empty())
-        opened = launch(widen(codeEditor_), L"\"" + path.wstring() + L"\"", false);
-    else if (onPath(L"code.cmd"))
-        opened = launch(L"cmd.exe", L"/c code " + arguments, true);
-    if (!opened)
+    if (!command.empty())
+    {
+        if (isFolder)
+        {
+            if (auto program = codeEditorLaunch(command, path, line, path))
+                opened = openInExternalEditor("\"" + fs::path(program->program).string() + "\" \"{archivo}\"", path, 0, path);
+        }
+        else
+            opened = openInExternalEditor(command, path, line, root);
+    }
+    if (!opened && codeEditor_.empty())
         opened = launch(path.wstring(), {}, false);
     if (!opened)
-        log("No se pudo abrir un editor de código para " + path.filename().string() + ".", true);
+        log("No se pudo abrir " + path.filename().string() + " con el editor de código elegido.", true);
 }
 
 void EditorApp::showCodeEditorDialog()
@@ -576,21 +581,47 @@ void EditorApp::showCodeEditorDialog()
     using namespace zio::ui;
     auto dialog  = std::make_unique<Dialog>("Editor de código");
     auto content = std::make_unique<VBox>();
-    content->add<Label>(std::string("Programa para abrir los scripts (por ejemplo code, rider64, notepad++)."));
-    content->add<Label>(std::string("Déjalo vacío para editarlos aquí mismo, en la pestaña Código."));
+    const std::vector<CodeEditor> installed = installedCodeEditors();
+    std::vector<std::string> names = {"Editor integrado (pestaña Código)"};
+    for (const CodeEditor& editor : installed)
+        names.push_back(editor.name);
+    names.push_back("Otro programa o comando");
+
+    content->add<Label>(std::string("Abrir los scripts con:"));
+    auto* list = content->add<OptionButton>();
+    int chosen = codeEditor_.empty() ? 0 : static_cast<int>(names.size()) - 1;
+    for (std::size_t i = 0; i < installed.size(); ++i)
+        if (installed[i].command == codeEditor_)
+            chosen = static_cast<int>(i) + 1;
+    list->setItems(names);
+    list->setSelected(chosen);
+
+    content->add<Label>(std::string("Programa o comando. Admite {archivo}, {linea} y {carpeta}."));
     auto* command = addPathField(content.get(), Browse::OpenFile, "Programa para abrir los scripts",
                                  {{"Programas", "*.exe;*.cmd;*.bat"}, {"Todos los archivos", "*.*"}});
     command->setText(codeEditor_);
+    list->setOnSelected([command, installed](int index) {
+        if (index == 0)
+            command->setText({});
+        else if (index > 0 && static_cast<std::size_t>(index) <= installed.size())
+            command->setText(installed[static_cast<std::size_t>(index) - 1].command);
+    });
     dialog->setContent(std::move(content));
-    dialog->setWidth(520.f);
+    dialog->setWidth(620.f);
     Dialog* raw  = dialog.get();
     auto confirm = [this, raw, command]() {
-        codeEditor_ = command->text();
+        const std::string value = command->text();
+        if (!value.empty() && !codeEditorLaunch(value, "prueba.cpp", 1, {}))
+        {
+            log("No encuentro ese programa: " + value, true);
+            return;
+        }
+        codeEditor_ = value;
         std::error_code ec;
         fs::create_directories(codeEditorFile_.parent_path(), ec);
         std::ofstream out(codeEditorFile_, std::ios::binary | std::ios::trunc);
         out << codeEditor_;
-        log(codeEditor_.empty() ? "Editor de código: automático" : "Editor de código: " + codeEditor_);
+        log(codeEditor_.empty() ? "Editor de código: integrado" : "Editor de código: " + codeEditor_);
         raw->close();
     };
     dialog->addButton("Cancelar", [raw]() { raw->cancel(); });
@@ -599,7 +630,6 @@ void EditorApp::showCodeEditorDialog()
     command->setOnSubmit([confirm](const std::string&) { confirm(); });
     command->setOnCancel([raw]() { raw->cancel(); });
     ui_->openPopup(std::move(dialog));
-    ui_->setFocus(command);
 }
 
 void EditorApp::togglePlay()

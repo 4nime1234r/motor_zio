@@ -27,6 +27,7 @@ add_executable(zio_editor
     src/core/GameExport.cpp
     ../zio_player/PlayerApp.cpp
     src/core/RecentProject.cpp
+    src/core/CodeEditors.cpp
     src/debug/DebugGame.cpp
     src/ui/DebugPanel.cpp
     src/debug/ManagedDebugger.cpp

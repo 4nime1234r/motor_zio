@@ -66,6 +66,14 @@ if(WIN32 AND TARGET zio_editor)
     set_tests_properties(DebuggerTest PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400)
 endif()
 
+if(WIN32)
+    add_executable(CodeEditorsTest CodeEditorsTest.cpp ../tools/zio_editor/src/core/CodeEditors.cpp)
+    target_include_directories(CodeEditorsTest PRIVATE ../tools/zio_editor/src)
+    target_link_libraries(CodeEditorsTest PRIVATE shell32)
+    target_compile_options(CodeEditorsTest PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
+    add_test(NAME CodeEditorsTest COMMAND CodeEditorsTest)
+endif()
+
 add_executable(AssetFilesTest AssetFilesTest.cpp
     ../tools/zio_editor/src/core/AssetFiles.cpp
     ../tools/zio_editor/src/project/ProjectManager.cpp)

@@ -92,6 +92,7 @@ private:
     void showSaveAs();
     void showUnsavedCode();
     void openScript(const std::filesystem::path& path, std::size_t line, std::size_t column);
+    void openAtLine(const std::filesystem::path& path, std::size_t line, std::size_t column);
     bool codeInFront() const;
     void setAccessibility(const AccessibilityOptions& options);
     void narrate();
