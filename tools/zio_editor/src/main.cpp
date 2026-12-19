@@ -26,7 +26,7 @@ int main(int argc, char** argv)
         app.setStartupProject(argv[1]);
 
     zio::core::AppConfig config;
-    config.title        = "Editor de Zio";
+    config.title        = "Zio";
     config.windowWidth  = 1600;
     config.windowHeight = 900;
     config.targetFps    = 144;
