@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Zio
+Comment=Motor de juegos y editor
+Exec=zio_editor %f
+Icon=zio
+Terminal=false
+Categories=Development;IDE;
+StartupWMClass=zio_editor
